@@ -1,0 +1,1 @@
+- `docs/tapes/captures/ui-on-core.txt` (text, vhs not run): manager "Remove docs" confirm naming only the marked doc (alpha, 20 kB), search results grouped by doc with preview pane, and the full-text (`t`) results page:line; keys: `␣ d`, ` df greet ⏎`, `t`; README sections: Manager, Search.

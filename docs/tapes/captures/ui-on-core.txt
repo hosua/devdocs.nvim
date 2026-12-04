@@ -1,0 +1,51 @@
+c|   1
+c| ╭───────────────────────────────────────────────────────────────────── DevDocs ──────────────────────────────────────────────────────────────────────╮
+c| │    Doc                             ╭─────────────────────────────── Remove docs ───────────────────────────────╮ed     State                       │
+c| │  ● Alpha                           │                                                                           │01-01  installed                   │
+c| │    Beta                            │  Delete 1 doc (20 kB) from /tmp/TMP/data/nvim/devdocs/docs?    │01-01  installed                   │
+c| │                                    │    alpha                                                                  │                                   │
+c| │                                    │                                                                           │                                   │
+c| │                                    │  y  remove                                                                │                                   │
+c| │                                    │  n  keep                                                                  │                                   │
+c| │                                    ╰─────────── y remove  n keep  j/k move  ⏎ select  esc/q cancel ────────────╯                                   │
+c| ╰────────── j/k move  ⏎ open  ␣ mark  / search  s sort  gg/G ends  i install  u update  d remove  a install-project  r re-detect  q close ───────────╯
+c|   TERMINAL 󰈚 opentui-nvim                                                                                                       󰉋  proj   6/75
+c| :call writefile([v:servername], '/tmp/TMP/rpc')
+pre-t|   1
+pre-t| ╭────────────────────────────────────────────────────────────── DevDocs search: greet ───────────────────────────────────────────────────────────────╮
+pre-t| │▾ Beta 2  (1)                                                            │ greet                                                                    │
+pre-t| │  • greet  API                                                           │## greet                                                                  │
+pre-t| │                                                                         │                                                                          │
+pre-t| │▾ Alpha  (1)                                                             │Beta greeting banner.                                                     │
+pre-t| │  • greet(name)  API                                                     │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| │                                                                         │                                                                          │
+pre-t| ╰─── j/k move  J/K header  ⏎ open  / search  l/h open/close  ⇥/za fold  zR/zM all  f new query  t text search  o browser  p preview  q/Esc close ────╯
+pre-t|   TERMINAL 󰈚 opentui-nvim                                                                                                       󰉋  proj   4/96
+pre-t| devdocs: yanked https://devdocs.io/beta~2/index#greet
+t|   1
+t| ╭─────────────────────────────────────────────────────────────── DevDocs text: greet ────────────────────────────────────────────────────────────────╮
+t| │▾ Alpha  (3)                                                             │ index:3                                                                  │
+t| │  • index:3  Alpha greets people.                                        │# Alpha manual                                                            │
+t| │  • index:5  ## greet(name)                                              │                                                                          │
+t| │  • index:7  Returns a greeting for `name`.                              │Alpha greets people.                                                      │
+t| │                                                                         │                                                                          │
+t| │▾ Beta 2  (2)                                                            │## greet(name)                                                            │
+t| │  • index:5  ## greet                                                    │                                                                          │
+t| │  • index:7  Beta greeting banner.                                       │Returns a greeting for `name`.                                            │
+t| │                                                                         │                                                                          │
+t| │                                                                         │```lua                                                                    │
+t| │                                                                         │print(greet("ann"))                                                       │
+t| │                                                                         │```                                                                       │
+t| │                                                                         │                                                                          │
+t| │                                                                         │                                                                          │
+t| ╰─── j/k move  J/K header  ⏎ open  / search  l/h open/close  ⇥/za fold  zR/zM all  f new query  t entry names  o browser  p preview  q/Esc close ────╯
+t|   TERMINAL 󰈚 opentui-nvim                                                                                                      󰉋  proj   12/78
+t| devdocs: yanked https://devdocs.io/beta~2/index#greet
