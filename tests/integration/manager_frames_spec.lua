@@ -1,6 +1,7 @@
 --- Frames of the manager: installed and available docs with a mark, an install in progress, a
 --- failed install, and the loading state before the docs list is known.
 local support = require "support"
+support.use_core()
 local frames = require "frames_lib"
 if not frames.core() then
   return support.skip("manager frames", "opentui-nvim is not built (make build in opentui.nvim)")

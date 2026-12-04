@@ -48,6 +48,11 @@ if vim.fn.fnamemodify(src, ":p"):sub(1, #root) ~= root then
   os.exit(2)
 end
 
+-- Specs of the original windows (telescope, popup.nvim, the viewer's own index) must not meet the
+-- core's windows just because opentui.nvim is on the path: the core is off until a spec of the
+-- core's windows turns it on (`require("support").use_core()`).
+require("devdocs.ui.core").set(false)
+
 local H = require "harness"
 _G.describe, _G.it, _G.eq, _G.ok, _G.tmpdir = H.describe, H.it, H.eq, H.ok, H.tmpdir
 

@@ -860,6 +860,10 @@ function M.open_index(slug, opts)
     notify(("%s is not installed (:DevDocs install %s)"):format(slug, slug), vim.log.levels.WARN)
     return
   end
+  -- on the OpenTUI core the index is its own foldable list; ⏎ there opens the entry here
+  if require("devdocs.ui.index").open(slug, opts) then
+    return
+  end
   local tree = tree_for(slug)
   local state, row, mark = last[slug] or glossary.new(), last_row[slug] or 1, nil
   local gi, ei

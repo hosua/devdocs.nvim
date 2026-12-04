@@ -715,8 +715,6 @@ describe("lookup.open without an entry (the index)", function()
     viewer.open_index = function(slug, opts)
       table.insert(calls.index, { slug = slug, opts = opts })
     end
-    -- the original list window answers: these specs are about the lookup, not the core's windows
-    require("devdocs.ui.core").set(false)
     list.open = function()
       calls.list = calls.list + 1
     end
@@ -755,7 +753,7 @@ describe("lookup.open without an entry (the index)", function()
     end
     local ok_run, err = pcall(fn, calls)
     list.open = saved.list_open
-    require("devdocs.ui.core").set(nil)
+    require("devdocs.ui.core").set(false)
     viewer.open_index = saved.open_index
     viewer.open = saved.open
     viewer.current_view = saved.current

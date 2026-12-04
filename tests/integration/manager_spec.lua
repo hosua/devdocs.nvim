@@ -1,6 +1,7 @@
 --- The manager on the core, over the fake host: the real `ui.table` code runs, the binary is a
 --- scripted peer, and installs go through the real installer from the fixture CDN.
 local support = require "support"
+support.use_core()
 local fake, why = support.fake_host()
 if not fake then
   return support.skip("manager (fake host)", why)

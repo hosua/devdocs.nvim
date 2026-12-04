@@ -1,0 +1,14 @@
+╭───────────────────────────────── DevDocs: Alpha 1.0 · 0 entries ─────────────────────────────────╮
+│▾ No entries  (1)                                                                                 │
+│  • This doc has no index. Reinstall it with u in the manager.                                    │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰───── j/k move  J/K header  ⏎ open  / search  l/h open/close  ⇥/za fold  e examples  q close ─────╯

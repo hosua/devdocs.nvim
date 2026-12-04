@@ -1,6 +1,7 @@
 --- Search on the core, over the fake host: the real `ui.list` / `ui.input` code runs, the binary is
 --- a scripted peer. Docs are the two fixtures, installed into a throwaway data dir.
 local support = require "support"
+support.use_core()
 local fake, why = support.fake_host()
 if not fake then
   return support.skip("find (fake host)", why)
@@ -128,10 +129,9 @@ describe("find (core, fake host)", function()
       local row_id = row_ids(rec.last("mount").payload.spec)[1]
       rec.peer(id, "event", { action = "preview", row = row_id })
       wait_for(function()
-        return rec.last "preview" ~= nil or rec.last "patch" ~= nil
+        return support.preview(rec) ~= nil
       end)
-      local sent = rec.last "preview"
-      local text = vim.inspect(sent and sent.payload or rec.last("patch").payload)
+      local text = vim.inspect(support.preview(rec))
       ok(text:find("Splits", 1, true), text)
     end)
   end)

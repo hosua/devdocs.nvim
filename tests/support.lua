@@ -56,6 +56,27 @@ function M.fake_host()
   return nil, "opentui.nvim tests are not on the path (set OPENTUI_DIR)"
 end
 
+--- Let `devdocs.ui.core` find opentui.nvim (run.lua turns it off for every spec file).
+function M.use_core()
+  require("devdocs.ui.core").set(nil)
+end
+
+--- The last preview pane content the window was sent (a patch of path "preview"), or nil.
+--- @param rec table fake_host rig
+--- @return table|nil
+function M.preview(rec)
+  for i = #rec.sent, 1, -1 do
+    local env = rec.sent[i].env
+    if env.name == "patch" then
+      for j = #env.payload.ops, 1, -1 do
+        if env.payload.ops[j].path == "preview" then
+          return env.payload.ops[j].value
+        end
+      end
+    end
+  end
+end
+
 --- Say a spec file is skipped, once.
 function M.skip(what, why)
   io.stdout:write(("skip %s: %s\n"):format(what, why))
