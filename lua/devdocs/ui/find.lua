@@ -107,10 +107,11 @@ function M.spec(state)
       open_hit(data, action)
     end
   end
-  return {
+  local spec = {
     id = ID,
     title = model.title(state.query, state.mode),
     sections = sections,
+    columns = 1,
     search = true,
     esc = "close",
     select_desc = "open",
@@ -140,6 +141,11 @@ function M.spec(state)
     end,
     on_action = act_on,
   }
+  if #state.hits == 0 then
+    -- nothing to preview: the pane would only say "Nothing selected"
+    spec.preview = nil
+  end
+  return spec
 end
 
 --- Show the hits of `query`.

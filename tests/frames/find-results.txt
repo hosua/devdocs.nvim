@@ -1,0 +1,18 @@
+╭───────────────────────────────────── DevDocs search: greet ──────────────────────────────────────╮
+│▾ Beta 2  (1)                                   │ Preview                                         │
+│  • greet  API                                  │  Nothing selected                               │
+│                                                │                                                 │
+│▾ Alpha  (1)                                    │                                                 │
+│  • greet(name)  API                            │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+╰─── j/k move  J/K header  ⏎ open  / search  f new query  t text search  p preview  q/Esc close ───╯
