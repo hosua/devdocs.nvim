@@ -1,7 +1,7 @@
 ╭───────────────────────────────────────────────── DevDocs ──────────────────────────────────────────────────╮
-│    Doc                                   Version                Size  Released     State                   │
-│  ● Alpha                                 current 1.0            2 kB  ≈1970-01-01  update available        │
-│  ● Beta                                  2                      4 kB  ≈1970-01-01                          │
+│    Doc                               Version                Size  Released     State                       │
+│  ● Alpha                             current 1.0            2 kB  ≈1970-01-01  update available            │
+│  ● Beta                              2                      4 kB  ≈1970-01-01                              │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

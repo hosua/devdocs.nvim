@@ -64,6 +64,7 @@ local function busy_texts(rec)
 end
 
 local function with_rig(fn)
+  installer.clear_finished() -- a failed install of an earlier test is not this test's row
   local rec = fake.rig()
   local toasts = {}
   local real_toast = ui.toast
@@ -82,7 +83,6 @@ local function with_rig(fn)
   end
   ui.toast = real_toast
   manager.close()
-  installer.status() -- no-op: jobs of a failed run are not our concern
   rec.done()
   assert(success, err)
 end
@@ -317,6 +317,69 @@ describe("manager (core, fake host)", function()
         eq("alpha", opened[1])
       end)
       viewer.open_index = real
+      assert(success, err)
+    end)
+  end)
+
+  it("e disables and enables the installed doc; a not installed one is refused", function()
+    with_rig(function(rec, toasts)
+      installer.install("alpha", {}, function() end)
+      wait_for(function()
+        return store.is_installed "alpha"
+      end)
+      manager.open()
+      local id = support.ready(rec)
+      wait_for(function()
+        return (table_rows(rec).alpha or { cells = {} }).cells.state == "installed"
+      end)
+      rec.peer(id, "event", { action = "toggle", row = "alpha", marked = {}, query = "" })
+      wait_for(function()
+        return table_rows(rec).alpha.cells.state == "disabled"
+      end)
+      eq(false, store.state().enabled.alpha)
+      rec.peer(id, "event", { action = "toggle", row = "alpha", marked = {}, query = "" })
+      wait_for(function()
+        return table_rows(rec).alpha.cells.state == "installed"
+      end)
+      rec.peer(id, "event", { action = "toggle", row = "beta~2", marked = {}, query = "" })
+      wait_for(function()
+        return #toasts == 1
+      end)
+      eq("only installed docs can be enabled or disabled", toasts[1].lines[1])
+    end)
+  end)
+
+  it("a installs the docs the project suggests and says when there is nothing to install", function()
+    with_rig(function(rec, toasts)
+      local detect = require "devdocs.detect"
+      local real = detect.missing_docs
+      detect.missing_docs = function()
+        return { fixtures.manifest[2] }
+      end
+      local success, err = pcall(function()
+        manager.open()
+        local id = support.ready(rec)
+        wait_for(function()
+          return table_rows(rec)["beta~2"] ~= nil
+        end)
+        eq("not installed · suggested", table_rows(rec)["beta~2"].cells.state)
+        rec.peer(id, "event", { action = "project", row = "alpha", marked = {}, query = "" })
+        wait_for(function()
+          return store.is_installed "beta~2"
+        end)
+        detect.missing_docs = function()
+          return {}
+        end
+        rec.peer(id, "event", { action = "project", row = "alpha", marked = {}, query = "" })
+        wait_for(function()
+          for _, t in ipairs(toasts) do
+            if t.lines[1] == "the docs this project needs are installed" then
+              return true
+            end
+          end
+        end)
+      end)
+      detect.missing_docs = real
       assert(success, err)
     end)
   end)

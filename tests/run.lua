@@ -27,12 +27,15 @@ for _, dep in ipairs { "popup.nvim", "plenary.nvim" } do
 end
 -- opentui.nvim is optional: the specs of the core windows skip without it ($OPENTUI_DIR, the
 -- same directory as the others, a sibling checkout or the dev submodules).
-for _, dir in ipairs {
-  os.getenv "OPENTUI_DIR" or "",
-  (os.getenv "DEVDOCS_DEPS" or "") .. "/opentui.nvim",
-  root .. "/../opentui.nvim",
-  vim.fn.expand "~/dev/hosua/nvim/submodules/opentui.nvim",
-} do
+-- (DEVDOCS_NO_CORE=1 hides it, to run the suite the way a box without opentui.nvim sees it.)
+for _, dir in
+  ipairs(os.getenv "DEVDOCS_NO_CORE" == "1" and {} or {
+    os.getenv "OPENTUI_DIR" or "",
+    (os.getenv "DEVDOCS_DEPS" or "") .. "/opentui.nvim",
+    root .. "/../opentui.nvim",
+    vim.fn.expand "~/dev/hosua/nvim/submodules/opentui.nvim",
+  })
+do
   if vim.uv.fs_stat(dir .. "/lua/opentui/ui.lua") then
     vim.opt.runtimepath:append(vim.fn.fnamemodify(dir, ":p"))
     -- its fake host and schema checker (tests/fake_host.lua, tests/schema.lua)

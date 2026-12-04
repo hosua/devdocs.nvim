@@ -105,7 +105,7 @@ describe("manager_model", function()
       installed = { bash = { name = "Bash", mtime = 100, db_size = 1 } },
       disabled = { bash = true },
     }))
-    ok(rows.react.cells.state:find "^failed: already installing react", rows.react.cells.state)
+    eq("failed: already installing", rows.react.cells.state)
     eq("danger", rows.react.hl)
     eq("disabled", rows.bash.cells.state)
     eq("dim", rows.bash.hl)
