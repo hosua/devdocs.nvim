@@ -36,10 +36,14 @@ function M.open(doc, entry)
   require("devdocs.lookup").open(doc, entry)
 end
 
---- Full-text search across installed docs (the picker lands in a later PR;
---- until then this greps and lists the hits in the viewer-less quickfix).
+--- Search installed docs: a list with a preview pane on the OpenTUI core (ui/find.lua); without
+--- it the telescope picker, and without that a grep listed in the quickfix window.
 --- @param query string|nil
 function M.search(query)
+  if require("devdocs.ui.core").available() then
+    require("devdocs.ui.find").open(query)
+    return
+  end
   if require("devdocs.ui.picker").has_telescope() then
     require("devdocs.ui.search").open(query)
     return

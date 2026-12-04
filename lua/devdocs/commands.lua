@@ -50,9 +50,9 @@ M.subcommands = {
     api().recent()
   end,
   list = function()
-    local ok, list = pcall(require, "devdocs.ui.list")
+    local ok, manager = pcall(require, "devdocs.ui.manager")
     if ok then
-      list.open()
+      manager.open_any()
     else
       local store = require "devdocs.store"
       vim.notify("devdocs: installed: " .. table.concat(store.installed(), ", "), vim.log.levels.INFO)

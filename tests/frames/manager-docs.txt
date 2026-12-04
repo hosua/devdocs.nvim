@@ -1,0 +1,14 @@
+╭───────────────────────────────────────────────── DevDocs ──────────────────────────────────────────────────╮
+│    Doc                               Version                Size  Released     State                       │
+│    Alpha                             current 1.0            2 kB  ≈1970-01-01  update available            │
+│    Beta                              2                      4 kB  ≈1970-01-01                              │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰── j/k move  ⏎ open  ␣ mark  / search  s sort  i install  u update  d remove  a install-project  q close ───╯

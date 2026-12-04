@@ -25,6 +25,24 @@ for _, dep in ipairs { "popup.nvim", "plenary.nvim" } do
     end
   end
 end
+-- opentui.nvim is optional: the specs of the core windows skip without it ($OPENTUI_DIR, the
+-- same directory as the others, a sibling checkout or the dev submodules).
+-- (DEVDOCS_NO_CORE=1 hides it, to run the suite the way a box without opentui.nvim sees it.)
+for _, dir in
+  ipairs(os.getenv "DEVDOCS_NO_CORE" == "1" and {} or {
+    os.getenv "OPENTUI_DIR" or "",
+    (os.getenv "DEVDOCS_DEPS" or "") .. "/opentui.nvim",
+    root .. "/../opentui.nvim",
+    vim.fn.expand "~/dev/hosua/nvim/submodules/opentui.nvim",
+  })
+do
+  if vim.uv.fs_stat(dir .. "/lua/opentui/ui.lua") then
+    vim.opt.runtimepath:append(vim.fn.fnamemodify(dir, ":p"))
+    -- its fake host and schema checker (tests/fake_host.lua, tests/schema.lua)
+    package.path = dir .. "/tests/?.lua;" .. package.path
+    break
+  end
+end
 package.path = root .. "/tests/?.lua;" .. package.path
 
 local src = debug.getinfo(require("devdocs").setup, "S").source:gsub("^@", "")
@@ -32,6 +50,11 @@ if vim.fn.fnamemodify(src, ":p"):sub(1, #root) ~= root then
   io.stderr:write(("FATAL: testing %s, not this checkout (%s)\n"):format(src, root))
   os.exit(2)
 end
+
+-- Specs of the original windows (telescope, popup.nvim, the viewer's own index) must not meet the
+-- core's windows just because opentui.nvim is on the path: the core is off until a spec of the
+-- core's windows turns it on (`require("support").use_core()`).
+require("devdocs.ui.core").set(false)
 
 local H = require "harness"
 _G.describe, _G.it, _G.eq, _G.ok, _G.tmpdir = H.describe, H.it, H.eq, H.ok, H.tmpdir
