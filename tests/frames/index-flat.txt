@@ -1,0 +1,14 @@
+╭───────────────────────────────── DevDocs: Alpha 1.0 · 2 entries ─────────────────────────────────╮
+│▾ API  (2)                                      │ Preview                                         │
+│  • greet(name)                                 │  Nothing selected                               │
+│  • parse(s)                                    │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+╰───── j/k move  J/K header  ⏎ open  / search  l/h open/close  e examples  p preview  q close ─────╯

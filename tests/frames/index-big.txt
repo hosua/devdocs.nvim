@@ -1,0 +1,14 @@
+╭──────────────────────────────── DevDocs: Beta 2.1 · 206 entries ─────────────────────────────────╮
+│▾ Class  (1)                                    │ Widget                                          │
+│  • Widget                                      │  Loading…                                       │
+│                                                │                                                 │
+│▸ Function  (205)                               │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+╰───── j/k move  J/K header  ⏎ open  / search  l/h open/close  e examples  p preview  q close ─────╯

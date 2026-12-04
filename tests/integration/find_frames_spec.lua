@@ -2,6 +2,7 @@
 --- result list. The host has no Lua behind it, so a preview pane shows what it shows with nothing
 --- to ask (its own empty state); the preview text is tested over the fake host in find_spec.lua.
 local support = require "support"
+support.use_core()
 local frames = require "frames_lib"
 if not frames.core() then
   return support.skip("find frames", "opentui-nvim is not built (make build in opentui.nvim)")
