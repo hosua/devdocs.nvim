@@ -185,6 +185,27 @@ describe("find (core, fake host)", function()
     end)
   end)
 
+  it("the viewer's s opens the input with '@doc ' filled in, and a name alone searches that doc only", function()
+    with_rig(function(rec)
+      find.open "@alpha "
+      support.ready(rec)
+      local wire = rec.last("mount").payload.spec
+      eq("input", wire.kind)
+      eq("@alpha ", wire.default)
+      eq("DevDocs search", wire.title)
+    end)
+    with_rig(function(rec)
+      find.open "@alpha greet"
+      support.ready(rec)
+      eq(
+        { "Alpha" },
+        vim.tbl_map(function(sec)
+          return sec.title
+        end, rec.last("mount").payload.spec.sections)
+      )
+    end)
+  end)
+
   it("every spec it builds passes the core's validator, which rejects unknown fields", function()
     local state = {
       query = "greet",

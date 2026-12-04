@@ -13,7 +13,7 @@ M.COLUMNS = {
   { id = "version", title = "Version", width = 17 },
   { id = "size", title = "Size", width = 8, align = "right" },
   { id = "released", title = "Released", width = 11 },
-  { id = "state", title = "State", width = 24 },
+  { id = "state", title = "State", width = 28 },
 }
 
 --- Keys of the window. `d` carries its own confirmation (it names every marked doc and the disk it
@@ -63,7 +63,12 @@ function M.state_text(state, job)
     end
     return ("installing %d%%"):format(math.floor(((job and job.progress) or 0) * 100))
   elseif state == "error" then
-    local why = job and job.err and vim.trim((job.err:gsub("%s+", " "))) or ""
+    -- the first clause only ("already installing"): the toast carries the whole message
+    local why = job and job.err or ""
+    if job and job.slug then
+      why = why:gsub(vim.pesc(job.slug), "")
+    end
+    why = vim.trim((why:gsub("%s*%(.*$", ""):gsub("%s+", " ")))
     return why ~= "" and ("failed: " .. why) or "failed"
   elseif state == "outdated" then
     return "update available"

@@ -1,5 +1,5 @@
 ╭───────────────────────────────────────────────── DevDocs ──────────────────────────────────────────────────╮
-│    Doc                                   Version                Size  Released     State                   │
+│    Doc                               Version                Size  Released     State                       │
 │  Loading…                                                                                                  │
 │                                                                                                            │
 │                                                                                                            │

@@ -66,6 +66,17 @@ test -f "$data/docs/alpha/meta.json" || { echo "  FAIL alpha was not installed i
 smoke_keys Space
 chk smoke_expect '●'
 contrast "DevDocs"
+smoke_keys Space
+
+echo "== manager: a second Neovim holds the install lock of beta"
+(cd "$root" && exec nvim --headless -u NONE -i NONE -l tests/integration/lock_holder.lua "$data" "beta~2" "$subs/plenary.nvim") &
+holder=$!
+for _ in $(seq 40); do [ -e "$data/holder-ready" ] && break; sleep 0.25; done
+smoke_keys j
+smoke_type 'i'
+chk wait_screen 'already installing'
+test -d "$data/docs/beta~2" && { echo "  FAIL beta was installed although another Neovim holds its lock"; fail=1; }
+kill "$holder" 2>/dev/null
 smoke_keys q
 chk smoke_reject 'DevDocs'
 
