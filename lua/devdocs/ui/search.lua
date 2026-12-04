@@ -16,12 +16,7 @@ local viewer = require "devdocs.ui.viewer"
 
 local M = {}
 
---- Doc name shown in a result row.
-local function doc_label(slug)
-  local meta = store.meta(slug) or {}
-  local v = meta.doc_version
-  return (meta.name or slug) .. ((v and v ~= "") and (" " .. v) or "")
-end
+local doc_label = picker.doc_label
 
 --- Slugs to search for the prompt: an @slug prefix, else the buffer order.
 --- @param prompt string

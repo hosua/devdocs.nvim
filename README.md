@@ -478,6 +478,14 @@ hover. A visual selection or an explicit
     release_dates = true,
   },
 
+  ui = {
+    -- Which windows draw search, the manager and the glossary.
+    -- "auto": opentui.nvim's windows when it is installed (and a build of it that has every
+    -- field devdocs needs), else the original popup.nvim / telescope windows.
+    -- "core": the same, but say so when opentui.nvim is missing. "legacy": never use it.
+    backend = "auto",
+  },
+
   -- filetype -> { slug bases }, merged over the built-in table (lua/devdocs/langmap.lua).
   extra_filetypes = {},
   -- Mason package name -> { slug bases }, merged over the built-in table.

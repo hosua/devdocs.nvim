@@ -25,6 +25,19 @@ for _, dep in ipairs { "popup.nvim", "plenary.nvim" } do
     end
   end
 end
+-- opentui.nvim is optional: the specs of the core windows skip without it ($OPENTUI_DIR, the
+-- same directory as the others, a sibling checkout or the dev submodules).
+for _, dir in ipairs {
+  os.getenv "OPENTUI_DIR" or "",
+  (os.getenv "DEVDOCS_DEPS" or "") .. "/opentui.nvim",
+  root .. "/../opentui.nvim",
+  vim.fn.expand "~/dev/hosua/nvim/submodules/opentui.nvim",
+} do
+  if vim.uv.fs_stat(dir .. "/lua/opentui/ui.lua") then
+    vim.opt.runtimepath:append(vim.fn.fnamemodify(dir, ":p"))
+    break
+  end
+end
 package.path = root .. "/tests/?.lua;" .. package.path
 
 local src = debug.getinfo(require("devdocs").setup, "S").source:gsub("^@", "")
