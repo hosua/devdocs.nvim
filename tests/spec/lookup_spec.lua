@@ -753,6 +753,7 @@ describe("lookup.open without an entry (the index)", function()
     end
     local ok_run, err = pcall(fn, calls)
     list.open = saved.list_open
+    require("devdocs.ui.core").set(false)
     viewer.open_index = saved.open_index
     viewer.open = saved.open
     viewer.current_view = saved.current

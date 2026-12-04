@@ -1,0 +1,18 @@
+╭────────────────────────────────────── DevDocs text: banner ──────────────────────────────────────╮
+│▾ Beta 2  (1)                                   │ index:6                                         │
+│  • index:6  Beta greeting banner.              │  Loading…                                       │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+│                                                │                                                 │
+╰─── j/k move  J/K header  ⏎ open  / search  f new query  t entry names  p preview  q/Esc close ───╯

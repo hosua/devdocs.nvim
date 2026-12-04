@@ -300,7 +300,7 @@ local function with_default_doc(cb)
     return
   end
   -- no file (or one with no docs): the manager, where <CR> opens a doc's index
-  require("devdocs.ui.list").open()
+  require("devdocs.ui.manager").open_any()
 end
 
 --- The index of an installed doc, or one entry of it.
