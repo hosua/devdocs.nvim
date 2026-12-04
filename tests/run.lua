@@ -35,6 +35,8 @@ for _, dir in ipairs {
 } do
   if vim.uv.fs_stat(dir .. "/lua/opentui/ui.lua") then
     vim.opt.runtimepath:append(vim.fn.fnamemodify(dir, ":p"))
+    -- its fake host and schema checker (tests/fake_host.lua, tests/schema.lua)
+    package.path = dir .. "/tests/?.lua;" .. package.path
     break
   end
 end

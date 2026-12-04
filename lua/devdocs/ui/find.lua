@@ -30,7 +30,8 @@ function M.scope(prompt, order)
   if slug_filter then
     return vim.tbl_filter(function(s)
       return s == slug_filter or vim.startswith(s, slug_filter)
-    end, store.installed()), text
+    end, store.installed()),
+      text
   end
   return order, text
 end

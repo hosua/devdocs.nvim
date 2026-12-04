@@ -1,0 +1,62 @@
+--- Shared by the specs of the OpenTUI windows: the two fixture docs installed through the real
+--- installer from a file:// CDN into a throwaway data dir (never the owner's), and the core's fake
+--- host (a scripted peer for the binary) when opentui.nvim is on the runtimepath.
+local M = {}
+
+--- Install `alpha` and `beta~2` (tests/fixtures/cdn.lua). Blocks until both are on disk.
+--- @return { data: string, cdn: string, manifest: table[] }
+function M.install_fixtures()
+  local config = require "devdocs.config"
+  local store = require "devdocs.store"
+  local installer = require "devdocs.installer"
+  local cdnlib = dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fixtures/cdn.lua")
+  local real = vim.fn.expand "~/.local/share/nvim"
+  local data = tmpdir()
+  assert(not vim.startswith(data, real), "refusing to touch the real data dir")
+  local cdn = tmpdir()
+  local manifest = cdnlib.build(cdn)
+  config.resolve { data_dir = data, notify = false, install = cdnlib.config(cdn), import = { import_only = true } }
+  store.invalidate()
+  require("devdocs.detect").reset_cache()
+  local pending = #manifest
+  for _, doc in ipairs(manifest) do
+    installer.install(doc.slug, { doc = doc }, function(ok_, err)
+      assert(ok_, err)
+      pending = pending - 1
+    end)
+  end
+  assert(
+    vim.wait(30000, function()
+      return pending == 0
+    end, 20),
+    "fixture docs were not installed"
+  )
+  return { data = data, cdn = cdn, manifest = manifest }
+end
+
+--- The core's `fake_host` module, or nil (and why) when opentui.nvim is not on the runtimepath.
+--- @return table|nil fake, string|nil why
+function M.fake_host()
+  local ok_, fake = pcall(require, "fake_host")
+  if ok_ then
+    return fake
+  end
+  return nil, "opentui.nvim tests are not on the path (set OPENTUI_DIR)"
+end
+
+--- Say a spec file is skipped, once.
+function M.skip(what, why)
+  io.stdout:write(("skip %s: %s\n"):format(what, why))
+end
+
+--- hello + ready for the window the fake host just launched.
+--- @param rec table fake_host rig
+--- @return string session id
+function M.ready(rec)
+  local id = rec.opts.env.OPENTUI_NVIM_SESSION
+  eq({ ok = true }, rec.peer(id, "hello", { protocol = 1, binary_version = "0.1.0", kind = "host", chan = 5 }))
+  eq({ ok = true }, rec.peer(id, "event", { action = "ready" }))
+  return id
+end
+
+return M
