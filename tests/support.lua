@@ -3,9 +3,12 @@
 --- host (a scripted peer for the binary) when opentui.nvim is on the runtimepath.
 local M = {}
 
---- Install `alpha` and `beta~2` (tests/fixtures/cdn.lua). Blocks until both are on disk.
+--- Point devdocs at a throwaway data dir and the fixture CDN; install `alpha` and `beta~2`
+--- (tests/fixtures/cdn.lua) unless `opts.install` is false. Blocks until both are on disk.
+--- @param opts { install: boolean|nil }|nil
 --- @return { data: string, cdn: string, manifest: table[] }
-function M.install_fixtures()
+function M.install_fixtures(opts)
+  opts = opts or {}
   local config = require "devdocs.config"
   local store = require "devdocs.store"
   local installer = require "devdocs.installer"
@@ -15,9 +18,18 @@ function M.install_fixtures()
   assert(not vim.startswith(data, real), "refusing to touch the real data dir")
   local cdn = tmpdir()
   local manifest = cdnlib.build(cdn)
-  config.resolve { data_dir = data, notify = false, install = cdnlib.config(cdn), import = { import_only = true } }
+  config.resolve {
+    data_dir = data,
+    notify = false,
+    install = cdnlib.config(cdn),
+    import = { import_only = true },
+    list = { release_dates = false },
+  }
   store.invalidate()
   require("devdocs.detect").reset_cache()
+  if opts.install == false then
+    return { data = data, cdn = cdn, manifest = manifest }
+  end
   local pending = #manifest
   for _, doc in ipairs(manifest) do
     installer.install(doc.slug, { doc = doc }, function(ok_, err)
