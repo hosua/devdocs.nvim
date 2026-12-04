@@ -34,10 +34,6 @@ function M.title(query, mode)
   return ("DevDocs %s: %s"):format(mode == "entries" and "search" or "text", query)
 end
 
-local function section_title(label, n)
-  return ("%s (%d)"):format(label, n)
-end
-
 --- Sections of an ordered hit list: one section per doc, in the order each doc first appears, rows in
 --- the order of the hits. Row ids are unique even when two names share a path.
 --- @param hits table[] entry hits `{ slug, entry }` or grep hits `{ slug, page, line, text }`
@@ -77,7 +73,7 @@ function M.sections(hits, mode, doc_label)
   end
   local out = {}
   for i, sec in ipairs(order) do
-    out[i] = { id = sec.id, title = section_title(sec.label, #sec.rows), rows = sec.rows }
+    out[i] = { id = sec.id, title = sec.label, rows = sec.rows }
   end
   return out
 end
@@ -88,19 +84,19 @@ end
 --- @param why string|nil an error (rg missing, nothing installed) instead of "no matches"
 --- @return table[] sections
 function M.empty_sections(query, mode, why)
-  local text
+  local label, hint
   if why then
-    text = why
+    label = why
   elseif mode == "entries" then
-    text = ("No entry matches “%s”. t searches the text of every page."):format(query)
+    label, hint = ("No entry matches “%s”"):format(query), "t searches page text"
   else
-    text = ("No page contains “%s”. t searches entry names."):format(query)
+    label, hint = ("No page contains “%s”"):format(query), "t searches entry names"
   end
   return {
     {
       id = "none",
       title = why and "Search failed" or "No results",
-      rows = { { id = "none", label = text, hl = why and "danger" or "desc", disabled = true } },
+      rows = { { id = "none", label = label, hint = hint, hl = why and "danger" or "desc", disabled = true } },
     },
   }
 end

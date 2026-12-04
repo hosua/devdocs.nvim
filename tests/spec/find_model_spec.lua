@@ -17,8 +17,8 @@ describe("find_model", function()
       entry_hit("python~3.12", "mapping", "lib#mapping"),
     }, "entries", label)
     eq({ "python~3.12", "css" }, { sections[1].id, sections[2].id })
-    eq("Python 3.12 (2)", sections[1].title)
-    eq("CSS (1)", sections[2].title)
+    eq("Python 3.12", sections[1].title)
+    eq("CSS", sections[2].title)
     eq(
       { "map()", "mapping" },
       vim.tbl_map(function(r)
@@ -57,7 +57,7 @@ describe("find_model", function()
     eq(true, sections[1].rows[1].disabled)
     eq("desc", sections[1].rows[1].hl)
     ok(sections[1].rows[1].label:find("zzz", 1, true))
-    ok(sections[1].rows[1].label:find("t searches", 1, true), "names the other mode")
+    ok(sections[1].rows[1].hint:find("t searches", 1, true), "names the other mode")
     eq("danger", model.empty_sections("zzz", "grep", "rg is not installed")[1].rows[1].hl)
   end)
 

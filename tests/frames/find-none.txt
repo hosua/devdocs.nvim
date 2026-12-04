@@ -1,0 +1,18 @@
+╭───────────────────────────────────── DevDocs search: zzzqq ──────────────────────────────────────╮
+│▾ No results  (1)                                                                                 │
+│  • No entry matches “zzzqq”  t searches page text                                                │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────── j/k move  J/K header  ⏎ open  / search  f new query  t text search  q/Esc close ─────────╯

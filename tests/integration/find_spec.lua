@@ -82,7 +82,7 @@ describe("find (core, fake host)", function()
         return s.title
       end, wire.sections)
       table.sort(titles)
-      eq({ "Alpha (1)", "Beta 2 (1)" }, titles)
+      eq({ "Alpha", "Beta 2" }, titles)
       eq(true, wire.search)
       eq("close", wire.esc)
       eq(true, wire.preview ~= nil)
