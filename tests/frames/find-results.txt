@@ -1,6 +1,6 @@
 ╭───────────────────────────────────── DevDocs search: greet ──────────────────────────────────────╮
-│▾ Beta 2  (1)                                   │ Preview                                         │
-│  • greet  API                                  │  Nothing selected                               │
+│▾ Beta 2  (1)                                   │ greet                                           │
+│  • greet  API                                  │  Loading…                                       │
 │                                                │                                                 │
 │▾ Alpha  (1)                                    │                                                 │
 │  • greet(name)  API                            │                                                 │

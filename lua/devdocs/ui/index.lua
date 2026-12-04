@@ -29,6 +29,9 @@ function M.spec(slug, opts)
     end
   end
   local sections = tree.total > 0 and model.sections(tree, where) or model.empty_sections()
+  if not start and sections[1] and not sections[1].collapsed then
+    start = sections[1].rows[1].id
+  end
   local function open(data, view_mode)
     vim.schedule(function()
       require("devdocs.ui.viewer").open {

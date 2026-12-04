@@ -1,6 +1,6 @@
 ╭───────────────────────────────── DevDocs: Alpha 1.0 · 2 entries ─────────────────────────────────╮
-│▾ API  (2)                                      │ Preview                                         │
-│  • greet(name)                                 │  Nothing selected                               │
+│▾ API  (2)                                      │ greet(name)                                     │
+│  • greet(name)                                 │  Loading…                                       │
 │  • parse(s)                                    │                                                 │
 │                                                │                                                 │
 │                                                │                                                 │

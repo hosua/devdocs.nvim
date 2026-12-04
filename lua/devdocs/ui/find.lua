@@ -144,6 +144,9 @@ function M.spec(state)
   if #state.hits == 0 then
     -- nothing to preview: the pane would only say "Nothing selected"
     spec.preview = nil
+  else
+    -- the cursor starts on the best hit, so ⏎ opens it and the pane already shows it
+    spec.start = sections[1].rows[1].id
   end
   return spec
 end
