@@ -1,6 +1,6 @@
 ╭────────────────────────────────────── DevDocs text: banner ──────────────────────────────────────╮
-│▾ Beta 2  (1)                                   │ Preview                                         │
-│  • index:6  Beta greeting banner.              │  Nothing selected                               │
+│▾ Beta 2  (1)                                   │ index:6                                         │
+│  • index:6  Beta greeting banner.              │  Loading…                                       │
 │                                                │                                                 │
 │                                                │                                                 │
 │                                                │                                                 │
