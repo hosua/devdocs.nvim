@@ -97,7 +97,11 @@ function M.empty_sections(query, mode, why)
     text = ("No page contains “%s”. t searches entry names."):format(query)
   end
   return {
-    { id = "none", title = why and "Search failed" or "No results", rows = { { id = "none", label = text, hl = why and "danger" or "desc", disabled = true } } },
+    {
+      id = "none",
+      title = why and "Search failed" or "No results",
+      rows = { { id = "none", label = text, hl = why and "danger" or "desc", disabled = true } },
+    },
   }
 end
 
