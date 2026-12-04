@@ -5,12 +5,19 @@ local store = require "devdocs.store"
 
 local M = {}
 
+--- "Python 3.12": the doc's name and version, from its meta (the slug when it has none).
+--- @param slug string
+--- @return string
+function M.doc_label(slug)
+  local meta = store.meta(slug) or {}
+  local v = meta.doc_version
+  return (meta.name or slug) .. ((v and v ~= "") and (" " .. v) or "")
+end
+
 --- @param hit DevDocsHit
 --- @return string
 function M.label(hit)
-  local meta = store.meta(hit.slug) or {}
-  local doc = (meta.name or hit.slug)
-    .. ((meta.doc_version and meta.doc_version ~= "") and (" " .. meta.doc_version) or "")
+  local doc = M.doc_label(hit.slug)
   local typ = hit.entry.type ~= "" and (" · " .. hit.entry.type) or ""
   return ("%s  [%s%s]"):format(hit.entry.name, doc, typ)
 end
