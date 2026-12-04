@@ -7,6 +7,8 @@ local paths = require "devdocs.paths"
 
 local M = {}
 
+local temp_seq = 0
+
 M.VERSIONS = { state = 1, meta = 1, anchors = 1, projects = 1 }
 
 local cache = { meta = {}, entries = {}, names = {}, anchors = {}, installed = nil, state = nil }
@@ -56,17 +58,23 @@ end
 --- @return boolean ok, string|nil err
 function M.write_file(file, content)
   vim.fn.mkdir(vim.fs.dirname(file), "p")
-  local tmp = ("%s.%d.%d.tmp"):format(file, vim.uv.os_getpid(), vim.uv.hrtime() % 1000000)
-  local f, err = io.open(tmp, "wb")
-  if not f then
+  temp_seq = temp_seq + 1
+  local tmp = ("%s.%d.%d.tmp"):format(file, vim.uv.os_getpid(), temp_seq)
+  local fd, err = vim.uv.fs_open(tmp, "w", 420)
+  if not fd then
     return false, err
   end
-  local ok, werr = f:write(content)
-  f:close()
-  if not ok then
-    os.remove(tmp)
-    return false, werr
+  local offset = 0
+  while offset < #content do
+    local n, werr = vim.uv.fs_write(fd, content:sub(offset + 1), offset)
+    if not n then
+      vim.uv.fs_close(fd)
+      os.remove(tmp)
+      return false, werr
+    end
+    offset = offset + n
   end
+  vim.uv.fs_close(fd)
   local rok, rerr = vim.uv.fs_rename(tmp, file)
   if not rok then
     os.remove(tmp)
@@ -141,18 +149,36 @@ function M.state()
   return vim.deepcopy(cache.state)
 end
 
---- Re-read, apply `fn` (which returns the new state), write. Never mutates
---- the table it hands to `fn`'s caller.
+--- Run `fn` holding the cross-instance "state" lock (state.json and
+--- projects.json read-modify-write). Re-entrant within this process.
+--- @generic T
+--- @param fn fun(): T
+--- @return boolean ok, T|string result_or_err
+function M.with_state_lock(fn)
+  local ok, res = require("devdocs.lock").with("state", fn, 5000)
+  if not ok then
+    return false, ("could not lock the devdocs state: %s"):format(tostring(res))
+  end
+  return true, res
+end
+
+--- Re-read, apply `fn` (which returns the new state), write; all under the
+--- state lock, so two Neovim instances never lose each other's update. Never
+--- mutates the table it hands to `fn`'s caller.
 --- @param fn fun(state: table): table
 --- @return boolean ok, string|nil err
 function M.update_state(fn)
+  local locked, res = M.with_state_lock(function()
+    cache.state = nil
+    local st = M.state()
+    return { M.write_json(paths.state_file(), fn(st), "state") }
+  end)
   cache.state = nil
-  local st = M.state()
-  local new = fn(st)
-  local ok, err = M.write_json(paths.state_file(), new, "state")
-  cache.state = nil
+  if not locked then
+    return false, res
+  end
   notify_subscribers()
-  return ok, err
+  return res[1], res[2]
 end
 
 -- ---------------------------------------------------------------- meta / installed

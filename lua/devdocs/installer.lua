@@ -122,7 +122,16 @@ end
 
 local pump
 
+--- Drop the cross-instance lock of this slug (no-op when the job holds none).
+local function unlock(job)
+  if job.lock then
+    require("devdocs.lock").release(job.lock)
+    job.lock = nil
+  end
+end
+
 local function finish(job, ok, err)
+  unlock(job)
   job.stage = ok and "done" or "error"
   job.err = err
   job.progress = ok and 1 or job.progress
@@ -161,6 +170,7 @@ end
 local function fail(job, tmp, err, res)
   cleanup_tmp(tmp)
   if res and transient(res) and job.attempt < M.MAX_ATTEMPTS then
+    unlock(job) -- re-taken when the retry starts
     local delay = M.backoff(job.attempt)
     job.attempt = job.attempt + 1
     job.stage = "queued"
@@ -332,6 +342,21 @@ end
 local function start(job)
   M.active = M.active + 1
   job.started_at = os.time()
+  -- one install of a slug at a time across every Neovim instance: a second
+  -- request reports it instead of downloading again
+  local lock, lerr = require("devdocs.lock").try("install." .. job.slug)
+  if not lock then
+    emit("start", job)
+    finish(job, false, ("already installing %s (%s)"):format(job.slug, lerr))
+    return
+  end
+  job.lock = lock
+  store.invalidate(job.slug)
+  if store.is_installed(job.slug) and not job.force then
+    emit("start", job) -- another Neovim finished this install while we were queued
+    finish(job, true, "already installed")
+    return
+  end
   local tmp = paths.tmp_dir(job.slug)
   cleanup_tmp(tmp)
   fetch.mkdirp(tmp)
@@ -388,6 +413,7 @@ function M.install(slug, opts, cb)
     progress = 0,
     attempt = 1,
     doc = opts.doc,
+    force = opts.force,
     started_at = os.time(),
     callbacks = { cb },
   }
@@ -441,7 +467,14 @@ function M.uninstall(slug)
   end
   -- belt and braces: only ever delete inside docs_dir()
   assert(vim.startswith(dir, paths.docs_dir() .. "/"))
-  if vim.fn.delete(dir, "rf") ~= 0 then
+  -- not while another Neovim installs or updates the same doc
+  local lock, lerr = require("devdocs.lock").try("install." .. slug)
+  if not lock then
+    return false, ("already installing %s (%s)"):format(slug, lerr)
+  end
+  local deleted = vim.fn.delete(dir, "rf")
+  require("devdocs.lock").release(lock)
+  if deleted ~= 0 then
     return false, "could not delete " .. dir
   end
   store.invalidate(slug)
