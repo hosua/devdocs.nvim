@@ -20,6 +20,7 @@ local M = {}
 
 local data -- decoded projects.json for this session
 local validated = {} -- root/exe -> true once checked against the disk this session
+local dropped = {} -- roots found stale this session: not merged back from disk
 
 function M.file()
   return paths.data_dir() .. "/projects.json"
@@ -47,10 +48,27 @@ local function load()
   return data
 end
 
-local function save()
+--- Write projects.json. Under the state lock the file is re-read and our
+--- records are merged over what other Neovim instances wrote since we loaded
+--- it; `replace` (forget) writes ours alone, and roots this session dropped as
+--- stale are not brought back.
+--- @param replace boolean|nil
+local function save(replace)
   -- a newer plugin's file is left alone (write_json refuses); we keep the
   -- answers in memory for this session either way
-  store.write_json(M.file(), { roots = data.roots, tools = data.tools }, "projects")
+  store.with_state_lock(function()
+    local out = { roots = data.roots, tools = data.tools }
+    local disk = not replace and store.read_json(M.file())
+    if disk then
+      local roots = type(disk.roots) == "table" and disk.roots or {}
+      for root in pairs(dropped) do
+        roots[root] = nil
+      end
+      out.roots = vim.tbl_extend("force", roots, data.roots)
+      out.tools = vim.tbl_extend("force", type(disk.tools) == "table" and disk.tools or {}, data.tools)
+    end
+    store.write_json(M.file(), out, "projects")
+  end)
 end
 
 --- Drop this session's view; the next call re-reads projects.json and
@@ -58,6 +76,7 @@ end
 function M.reset_session()
   data = nil
   validated = {}
+  dropped = {}
 end
 
 --- Forget one project (its root and every package dir under it) plus the
@@ -72,7 +91,7 @@ function M.forget(root)
   end
   data.tools = {}
   validated = {}
-  save()
+  save(true)
 end
 
 local function fresh_root(root)
@@ -84,6 +103,7 @@ local function fresh_root(root)
   for file, stamp in pairs(rec.files or {}) do
     if M.stamp(file) ~= stamp then
       data.roots[root] = nil
+      dropped[root] = true
       return nil
     end
   end
@@ -109,6 +129,7 @@ function M.version(root, base, compute)
     rec.files[file] = M.stamp(file)
   end
   data.roots[root] = rec
+  dropped[root] = nil
   validated[root] = true
   save()
   return v, source
