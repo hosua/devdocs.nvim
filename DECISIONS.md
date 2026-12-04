@@ -1,5 +1,46 @@
 # Decisions
 
+## 2026-12-04: devdocs windows on the OpenTUI core (feature/ui-on-core)
+
+Context: design/docs/plugins/devdocs.md moves search, the manager, the glossary and the viewer
+onto opentui.nvim's widgets. The shared-service part of that document stays deferred.
+
+- **The core is optional, the original windows stay.** `lua/devdocs/ui/core.lua` is the one place
+  that requires `opentui.ui`. It answers only when opentui.nvim is installed and its
+  `ui.features` has every field devdocs' specs use (`core.REQUIRED`), so an older build means the
+  original window, not an "unknown field" error at open time. `ui.backend = "auto"|"core"|"legacy"`
+  (default auto). Without the core: telescope search or the quickfix list, `ui/list.lua`, the
+  viewer's own index mode. They are not deleted: devdocs.nvim works without a private plugin.
+- **Search is an input and then a list, not one live window.** The core's `/` is a vim-style jump,
+  not a filter (opentui DECISIONS 2026-12-03), so a window holding every entry of every doc with a
+  live query line (the mockup) is not buildable yet. `<leader>df` asks for the query (`ui.input`,
+  prefilled with `@doc ` from the viewer's `s`), lists the hits grouped by doc with the entry text in
+  the preview pane, and offers `f` for a new query and `t` for the full text (ripgrep) of the pages.
+  A request for a query-fed list is in the report.
+- **One table row per doc in the manager, not one per language.** `ui.table` has no folding, and a
+  language row with versions below it was a tree. Rows are sorted installed/busy first, then the
+  docs this project suggests (`detect.missing_docs`), then the rest; `s` sorts by column. The old
+  manager's prune (`D`, `gD`), `X`, filter and plan menu are replaced by marks, one danger confirm
+  and `:DevDocs prune`. `U` updates every outdated doc.
+- **`d` confirms by itself.** The core's danger confirm names one row; with marks the question must
+  name every doc and the disk it frees, so the key sets `confirm = false` and the action opens a
+  `ui.confirm` (danger, default No) built from `selection.confirm_message`.
+- **Marks survive a redraw by reading `handle.norm.marked`.** `set_rows` replaces the rows; the marks
+  are the core's, so the manager copies them onto the new rows. This reads a field of the handle
+  that is not documented (request in the report).
+- **Installs are untouched.** The manager calls `installer.install_many`, so the `install.<slug>`
+  flock from feature/atomic-state decides who installs. A refusal ("already installing <slug>
+  (locked by another Neovim (pid N))") is a warn toast and the row reads `failed: already installing…`.
+  Progress events are coalesced to one redraw per 150 ms.
+- **The viewer is not moved.** `MdView` lives in `ts/src/cmd/mdview.tsx` and is not exported from
+  `opentui-nvim`; it has no link, history or key-table hook. Reaching into the core's `cmd/` folder
+  from a plugin app would break with any core refactor, so the page viewer stays as it is and the
+  report lists what the core needs to export. The glossary, which the viewer showed as a mode, is a
+  `ui.list` now; `viewer.open_index` hands over to it when the core is there.
+- **Tests never reach the owner's data or the network.** Docs are two fixtures
+  (`tests/fixtures/cdn.lua`) served from a `file://` CDN into a throwaway data dir. `run.lua` turns
+  the core off for every spec; a spec of the core's windows calls `support.use_core()`.
+
 ## 2026-12-03: cross-instance locking and atomic state (feature/atomic-state)
 
 Context: several Neovim instances share one `data_dir`. Before this change two of
