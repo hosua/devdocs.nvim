@@ -109,7 +109,7 @@ end
 function M.outdated(docs)
   local by_slug = require("devdocs.manifest").by_slug(docs)
   local out = {}
-  for _, slug in ipairs(store.installed()) do
+  for _, slug in ipairs(store.managed()) do
     local meta, doc = store.meta(slug), by_slug[slug]
     if meta and doc and M.is_outdated(meta, doc) then
       out[#out + 1] = slug
@@ -399,6 +399,10 @@ function M.install(slug, opts, cb)
     cb(false, ("invalid doc slug %q"):format(tostring(slug)))
     return
   end
+  if store.is_local(slug) then
+    cb(false, "a local source (config `sources`), read from its folder: nothing to install")
+    return
+  end
   if M.is_running(slug) then
     table.insert(M.jobs[slug].callbacks, cb)
     return
@@ -457,6 +461,9 @@ end
 function M.uninstall(slug)
   if not paths.valid_slug(slug) then
     return false, ("invalid doc slug %q"):format(tostring(slug))
+  end
+  if store.is_local(slug) then
+    return false, "a local source (config `sources`): remove it from the config, devdocs never deletes its folder"
   end
   if M.is_running(slug) then
     return false, "an install of this doc is in progress"

@@ -223,9 +223,17 @@ local function act_remove(ctx)
   if #parts.busy > 0 then
     ui_toast({ ("not removed while installing: %s"):format(table.concat(parts.busy, ", ")) }, "warn")
   end
-  local slugs = parts.installed
+  local slugs, locals = {}, {}
+  for _, slug in ipairs(parts.installed) do
+    table.insert(store.is_local(slug) and locals or slugs, slug)
+  end
+  if #locals > 0 then
+    ui_toast({ ("%s: remove it from `sources` in your config"):format(table.concat(locals, ", ")) }, "info")
+  end
   if #slugs == 0 then
-    ui_toast({ "nothing installed to remove" }, "info")
+    if #locals == 0 then
+      ui_toast({ "nothing installed to remove" }, "info")
+    end
     return
   end
   local text = selection.confirm_message(slugs, installer.disk_usage(slugs), paths.docs_dir())
