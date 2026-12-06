@@ -107,6 +107,18 @@ smoke_type 'e'; sleep 2
 w=$(rx "winnr('$')"); echo "  windows after e: $w"
 [ "$w" -ge 2 ] || { echo "  FAIL e did not open a split"; fail=1; }
 chk smoke_reject 'E[0-9]+:'
+echo "== a pair that fits side by side is drawn like the code block next to it (same colours)"
+smoke_keys Escape; smoke_type ':bwipeout!'; smoke_keys Enter; sleep 1
+smoke_type ':DevDocs open opentui~local levels'; smoke_keys Enter
+chk wait_screen 'A level gives a message'
+smoke_type 'G'
+chk wait_screen 'warn = "!"'
+colours=0
+for _ in 1 2 3 4 5 6 7 8; do # a highlight, where the core has one, arrives a moment after the text
+  tmux -L "$SMOKE_SOCK" capture-pane -p -e | python3 -I "$root/tests/live/screen_colours.py" "$core" 'require("opentui").setup' 'local ui = require("opentui.ui")' && colours=1 && break
+  sleep 0.5
+done
+[ "$colours" = 1 ] || { echo "  FAIL the side-by-side example is not drawn like a code block"; fail=1; }
 smoke_stop
 echo "fail=$fail"
 exit "$fail"
