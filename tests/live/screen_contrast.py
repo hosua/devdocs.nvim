@@ -15,7 +15,7 @@ for row in cells.parse(sys.stdin.read()):
     text = "".join(c[0] for c in row)
     if "╭" in text and TITLE in text:
         inside, kind, left, right = True, "title", "╭", "╮"
-    elif inside and "╰" in text and "close" in text:
+    elif inside and "╰" in text and ("close" in text or "quit" in text):
         kind, left, right = "legend", "╰", "╯"
     elif inside and "│" in text:
         kind, left, right = "body", "│", "│"

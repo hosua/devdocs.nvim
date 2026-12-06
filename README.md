@@ -297,6 +297,39 @@ HTML, C, ... have no versions upstream), or it could not be fetched (offline:
 the stale cache is used, nothing is reported). Set
 `list = { release_dates = false }` to make no requests and show build dates only.
 
+### The viewer on opentui.nvim
+
+With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_mdview`, and its binary) the float view of a page is an app: the doc's index as a tree on the left, the page on the right. Split and tab views, the examples (`:DevDocs example`) and every setup without the core keep the viewer above. `ui.backend = "legacy"` turns it off.
+
+| key | |
+|---|---|
+| `j` `k` `gg` `G` `<C-d>` `<C-u>` `/` `n` `N` | move and search in the page |
+| `<Tab>` `<S-Tab>`, `<CR>` | pick a link, follow it (links between docs stay in the window) |
+| `<BS>`, `H` / `L` | back / forward, to where the page was scrolled |
+| `]` / `[` | next / previous entry of the doc |
+| `I` (or `<C-w>` inside the index) | give the keyboard to the index tree and back: `<CR>` opens an entry, `/` searches, `q` returns to the page |
+| `o` | open the page on devdocs.io. On a local page it is the output toggle below |
+| `y` | yank a code block (you are asked when the page has several) |
+| `e` | open the page as a buffer in a split |
+| `q`, `<Esc>` | close |
+
+A window narrower than 80 columns shows one pane at a time; `I` swaps them.
+
+### Local docs
+
+A folder with an `index.json` and markdown pages (the shape `opentui.nvim/docs/api` ships) is read like an installed doc, without a scraper and without writing to it:
+
+```lua
+require("devdocs").setup {
+  sources = { { name = "opentui", path = "~/dev/opentui.nvim" } }, -- the folder, or a plugin root with docs/api/index.json
+  detect_local_docs = true, -- also every plugin on 'runtimepath' that ships docs/api/index.json
+}
+```
+
+It shows up as `opentui~local` in search, the list and the index; it cannot be installed, updated or removed from devdocs. Relative links between its pages work in the viewer.
+
+Pages of a local doc put an example and its `output` side by side when both fit the window. When they do not, the output is hidden and the legend offers `o output`, which shows it stacked under the example (`o` again hides it).
+
 ## How a lookup picks its docs
 
 A lookup searches only the docs of the buffer's language, in the version its
@@ -589,6 +622,8 @@ tmp/                          staging for installs in progress
 mirror/                       :DevDocs mirror clone
 ```
 
+A local source (config `sources`) has no files here: its pages stay in its folder.
+
 Deleting `docs/<slug>` by hand is the same as `:DevDocs uninstall`. Deleting
 the whole directory resets the plugin. Files with a `version` newer than the
 plugin knows are never overwritten.
@@ -678,6 +713,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 make test          # unit specs, headless, no dependencies
 make integration   # installs from a file:// fixture under a throwaway XDG tree
 make smoke         # tmux screen tests (need DEVDOCS_DATA with cpp + lua~5.4 installed)
+make ts-test       # bun tests of the viewer app's pure code (opentui/*.test.ts)
 make golden        # regenerate the converter fixtures after a deliberate change
 make check         # stylua --check
 ```

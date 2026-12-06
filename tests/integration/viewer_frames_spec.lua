@@ -36,6 +36,29 @@ local function check(path, steps, size)
 end
 
 describe("viewer frames", function()
+  it("rule 07: the legend lists every key that does something, and only those", function()
+    -- a page with a hidden output and a link: every key of the page is live; wide, so nothing drops
+    check("ui.notice", { { wait = "idle" }, { key = "tab" }, { frame = "viewer-legend" } }, "205x20")
+    local frame = vim.fn.readfile(frames.golden .. "/viewer-legend.txt")
+    local legend = frame[#frame]
+    for _, item in ipairs {
+      "j k move",
+      "⇥/⇧⇥ link",
+      "⏎ follow",
+      "] next",
+      "[ prev",
+      "I index",
+      "y yank code",
+      "e buffer",
+      "o output",
+      "q/Esc quit",
+    } do
+      ok(legend:find(item, 1, true), ("legend lacks %q: %s"):format(item, legend))
+    end
+    -- the aliases (BS for H, C-w for I) and the silenced keys are bound but not listed
+    ok(not legend:find("C-w", 1, true) and not legend:find("backspace", 1, true), legend)
+  end)
+
   it("a wide window: the index left, the page right, a pair that fits side by side", function()
     check("levels", { { wait = "idle" }, { key = "G" }, { frame = "viewer-wide" } }, "126x26")
   end)
