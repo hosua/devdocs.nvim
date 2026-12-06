@@ -29,7 +29,7 @@ export LIVE_SUBMODULE_OVERRIDES="devdocs.nvim=$root opentui.nvim=$core popup.nvi
 live_config_from_repo
 live_nvim 160 44
 smoke_keys ":call writefile([v:servername], '$LIVE_TMP/rpc')" Enter
-rx() { nvim --server "$(cat "$LIVE_TMP/rpc")" --remote-expr "$1"; }
+rx() { timeout 10 nvim --server "$(cat "$LIVE_TMP/rpc")" --remote-expr "$1"; }
 data=$(rx "stdpath('data')")/devdocs
 case "$data" in "$LIVE_TMP"/*) ;; *) echo "FAIL data dir $data is not isolated"; exit 1 ;; esac
 rx "luaeval('(function() require(\"devdocs.config\").resolve({ data_dir = \"$data\", notify = false, install_as_needed = false, import = { import_only = true }, list = { release_dates = false }, sources = { { name = \"opentui\", path = \"$root/tests/fixtures/localdocs/api\" } } }) require(\"devdocs.store\").invalidate() return 1 end)()')" >/dev/null
@@ -97,7 +97,10 @@ contrast "opentui local"
 echo "== y yanks a code block, e opens the page as a buffer in a split"
 smoke_type 'gg'; smoke_type 'y'
 chk wait_screen 'Yank which|yanked'
+smoke_screen | tail -8 | sed 's/^/    y|/'
 smoke_type '1'; smoke_keys Enter; sleep 1   # several blocks: vim.ui.select asks (a number in the plain cmdline menu)
+chk wait_screen 'yanked 10 lines'
+smoke_keys Enter; sleep 1   # the message and the menu share a hit-enter prompt
 reg=$(rx "getreg('\"')" 2>/dev/null); echo "  yank reg: $reg"
 case "$reg" in *opentui*|*Saved*|*dismiss*) ;; *) echo "  FAIL nothing was yanked"; fail=1 ;; esac
 smoke_type 'e'; sleep 2

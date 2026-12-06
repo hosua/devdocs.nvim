@@ -164,3 +164,17 @@ describe("local source", function()
     end)
   end)
 end)
+
+describe("viewer code blocks", function()
+  it("finds the examples of an API page, whatever follows the language, and skips their output", function()
+    local lines = vim.split(
+      "```lua value\nreturn 1\n```\n\n```output\n1\n```\n\n```tsx frame size=40x7 keys=a\nx()\n```\n",
+      "\n",
+      { plain = true }
+    )
+    local blocks = require("devdocs.ui.app_viewer").code_blocks(lines)
+    eq(2, #blocks)
+    eq({ "lua", { "return 1" } }, { blocks[1].lang, blocks[1].lines })
+    eq({ "tsx", { "x()" } }, { blocks[2].lang, blocks[2].lines })
+  end)
+end)
