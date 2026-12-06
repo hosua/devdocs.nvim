@@ -1,0 +1,24 @@
+╭────────────────────────────────────── opentui local › concept › keys ──────────────────────────────────────╮
+│  ▾ concept   2               │ keys                                                                       █│
+│      keys                    │                                                                            █│
+│      levels                  │ keys is the table of extra keys a window takes. The legend is built from   █│
+│  ▸ library   1               │ it and a press runs on_action(action, ctx), so the keys and the legend     █│
+│  ▸ function  1               │ cannot drift.                                                              █│
+│                              │                                                                            █│
+│                              │ Fields                                                                      │
+│                              │                                                                             │
+│                              │ - keys = { { key, desc, action, priority, danger, confirm, marks } }.       │
+│                              │   - key: Neovim notation: x, <C-x>, <A-x>, <Space>, <CR>, <Tab>.            │
+│                              │   - desc: the legend text. action: the name on_action gets.                 │
+│                              │   - priority: an integer of at least 1. Higher drops first when the window  │
+│                              │     is narrow. q close never drops.                                         │
+│                              │   - danger = true: a danger confirm asks first, naming the row (and every   │
+│                              │     marked row). confirm = false skips the question; marks = false keeps    │
+│                              │     the one-row question.                                                   │
+│                              │ - Accepted by notice and toast (with focusable = true), confirm, input,     │
+│                              │   form, app, list, table, tree and tabs.                                    │
+│                              │ - In an input and a form only chords (<C-x>, <A-x>) are accepted, because   │
+│                              │   a plain key is text.                                                      │
+│                              │ - A confirm's choice keys and the window's own keys are refused with the    │
+│                              │ 0%                                                                          │
+╰──── j/k move  ⏎ open  / search  J/K top level  l/h open/close  ⇥/za fold  zR/zM all  gg/G ends  q page ────╯

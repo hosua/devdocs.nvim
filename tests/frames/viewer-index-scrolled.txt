@@ -1,0 +1,24 @@
+╭─────────────────────────────────── opentui local › library › lib.MdView ───────────────────────────────────╮
+│  ▾ concept       2           │                                                                            ▄│
+│      keys                    │ MdView is the markdown viewer as an app component. Inside an app it draws  █│
+│      levels                  │ with the theme's tokens.                                                   █│
+│  ▾ library       1           │                                                                            █│
+│      lib.MdView              │ Fields                                                                     █│
+│  ▸ function      1           │                                                                            █│
+│                              │ - content (required): the markdown text. A new content starts a fresh      ▀│
+│                              │   page: no link chosen, search cleared.                                     │
+│                              │ - title, legend (show the in-window legend: false in a float), truecolor,   │
+│                              │   onQuit.                                                                   │
+│                              │ - size: the inner size AppWindow gives. header = false hides the title      │
+│                              │   bar. themed is on by default inside an app.                               │
+│                              │ - onLink(link, view): Tab and S-Tab pick a link; ⏎ calls this. Without it   │
+│                              │   there are no link keys.                                                   │
+│                              │ - keys: extra { key, desc, run(view) }, bound and listed with the viewer's  │
+│                              │   own. A plugin key wins.                                                   │
+│                              │ - history = { canBack, canForward, onBack, onForward }: H and L, listed     │
+│                              │   only while they can go.                                                   │
+│                              │ - initialScroll, onLegend(items).                                           │
+│                              │ - view has scrollTop(), scrollTo(n), links, link() and quit().              │
+│                              │                                                                             │
+│                              │ 2%                                                                          │
+╰──── j k move  gg G first, last  ^d ^u half page  H back  ] next  [ prev  I index  o output  q/Esc quit ────╯
