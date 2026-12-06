@@ -1,0 +1,20 @@
+╭──────────────────── opentui local › function › ui.notice ────────────────────╮
+│ ui.notice                                                                   █│
+│                                                                             █│
+│ ui.notice(lines, opts) shows a message to read. It stays until the cursor   █│
+│ moves, or with wait = true until ⏎. It is a Lua float: no process starts.   █│
+│                                                                             ▀│
+│ Fields                                                                       │
+│                                                                              │
+│ - lines: a string or a list of strings.                                      │
+│ - opts.level, opts.title: the level picks the border colour and the glyph.   │
+│   See levels (levels.md).                                                    │
+│ - opts.wait = true: stays until ⏎ or Esc.                                    │
+│ - opts.timeout_ms = false: never times out.                                  │
+│ - opts.dismiss_on: closes it on an event, a list of events, or when a        │
+│   function returns true.                                                     │
+│   - { event = "User CapsLockOff" } or { event = "CursorMoved", pattern = ".  │
+│     .." }.                                                                   │
+│   - poll_ms (default 200, at least 20) sets how often a function is polled.  │
+│ All                                                                          │
+╰──── j k move  gg G first, last  ⇥/⇧⇥ link  I index  o output  q/Esc quit ────╯
