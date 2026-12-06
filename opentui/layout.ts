@@ -8,6 +8,25 @@
 
 export const SEPARATOR = " │ ";
 
+/** The info word of a side-by-side block drawn by the viewer's `renderBlock`: ``` ````` devdocs-pair <lang> <example lines> ```. */
+export const PAIR = "devdocs-pair";
+
+/** A pair block's code: the example's lines, then the output's. */
+export interface PairBlock {
+  lang: string;
+  example: string[];
+  output: string[];
+}
+
+/** Read a pair block back from its info string and code; undefined for any other block. */
+export function parsePair(info: string | undefined, text: string): PairBlock | undefined {
+  const m = new RegExp(`^${PAIR} (\\S+) (\\d+)$`).exec((info ?? "").trim());
+  if (!m) return undefined;
+  const lines = text.replace(/\n$/, "").split("\n");
+  const n = Number(m[2]);
+  return { lang: m[1] as string, example: lines.slice(0, n), output: lines.slice(n) };
+}
+
 export interface Fenced {
   /** Line index of the opening fence. */
   first: number;
@@ -95,8 +114,8 @@ export interface Layout {
   stacked: number;
 }
 
-/** Lay the pairs of a page out for `width` cells. */
-export function layout(md: string, opts: { width: number; showOutput?: boolean }): Layout {
+/** Lay the pairs of a page out for `width` cells. With `blocks` a side-by-side pair is a `PAIR` block for `renderBlock`, not one text block. */
+export function layout(md: string, opts: { width: number; showOutput?: boolean; blocks?: boolean }): Layout {
   const lines = md.split("\n");
   const res: Layout = { content: md, side: 0, hidden: 0, stacked: 0 };
   const found = pairs(lines);
@@ -106,7 +125,13 @@ export function layout(md: string, opts: { width: number; showOutput?: boolean }
   for (const { example: ex, output: ou } of found) {
     if (widest(ex.lines) + Bun.stringWidth(SEPARATOR) + widest(ou.lines) <= opts.width) {
       res.side++;
-      replace.set(ex.first, { upto: ou.last, text: ["```text", ...columns(ex.lines, ou.lines), "```"] });
+      const lang = ex.info.split(/\s+/)[0] || "text";
+      replace.set(ex.first, {
+        upto: ou.last,
+        text: opts.blocks
+          ? [`\`\`\`\`\`${PAIR} ${lang} ${ex.lines.length}`, ...ex.lines, ...ou.lines, "`````"]
+          : ["```text", ...columns(ex.lines, ou.lines), "```"],
+      });
     } else if (opts.showOutput) {
       res.stacked++;
     } else {
