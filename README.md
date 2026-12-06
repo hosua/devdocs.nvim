@@ -486,6 +486,14 @@ hover. A visual selection or an explicit
     backend = "auto",
   },
 
+  -- Local doc folders, read like installed docs (never written to): each is a folder with an
+  -- index.json and markdown pages, the shape opentui.nvim's docs/api ships. A source is
+  -- { name = "opentui", path = "~/dev/opentui.nvim" } (the folder, or a plugin root that has
+  -- docs/api/index.json); it shows up as the doc `opentui~local`.
+  sources = {},
+  -- true: also add every plugin on 'runtimepath' that ships docs/api/index.json.
+  detect_local_docs = false,
+
   -- filetype -> { slug bases }, merged over the built-in table (lua/devdocs/langmap.lua).
   extra_filetypes = {},
   -- Mason package name -> { slug bases }, merged over the built-in table.
