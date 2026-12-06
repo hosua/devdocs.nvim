@@ -147,8 +147,7 @@ describe("viewer app (core, fake host)", function()
     with_rig(function(rec)
       viewer.open { slug = SLUG, path = "keys", mode = "page" }
       local id = support.ready(rec)
-      local blocks =
-        require("devdocs.index").code_blocks(vim.split(app_viewer.page(SLUG, "keys").md, "\n", { plain = true }))
+      local blocks = app_viewer.code_blocks(vim.split(app_viewer.page(SLUG, "keys").md, "\n", { plain = true }))
       -- the fixture page has several: pick the second, as the user would
       local real = vim.ui.select
       vim.ui.select = function(items, _, cb)

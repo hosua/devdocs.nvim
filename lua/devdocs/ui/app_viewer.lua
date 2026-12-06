@@ -168,13 +168,39 @@ end
 
 -- ---------------------------------------------------------------- handlers
 
+--- The fenced code blocks of markdown lines, for y. `index.code_blocks` knows fences with a bare
+--- language only; the API docs write "```lua value" and "```tsx frame size=40x7", so the info string
+--- is cut to its first word first, and the `output` blocks (what the example prints) are left out.
+--- @param lines string[]
+--- @return DevDocsCodeBlock[]
+function M.code_blocks(lines)
+  local plain, fence = {}, nil
+  for i, l in ipairs(lines) do
+    local f, info = l:match "^%s*(````?)%s*(.-)%s*$"
+    if fence then
+      if f and info == "" and #f >= #fence then
+        fence = nil
+      end
+      plain[i] = l
+    elseif f then
+      fence = f
+      plain[i] = f .. (info:match "^[%w%+#-]+" or "")
+    else
+      plain[i] = l
+    end
+  end
+  return vim.tbl_filter(function(b)
+    return b.lang ~= "output"
+  end, index.code_blocks(plain))
+end
+
 --- The fenced code blocks of a page, as the viewer shows it.
 --- @param slug string
 --- @param path string
 --- @return DevDocsCodeBlock[]
 local function blocks_of(slug, path)
   local page = M.page(slug, path)
-  return page and index.code_blocks(vim.split(page.md, "\n", { plain = true })) or {}
+  return page and M.code_blocks(vim.split(page.md, "\n", { plain = true })) or {}
 end
 
 --- y: copy a code block of the page. One block is copied; several are asked for.
