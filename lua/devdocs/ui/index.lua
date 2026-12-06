@@ -48,7 +48,7 @@ function M.spec(slug, opts)
     title = model.title(tree),
     sections = sections,
     columns = 1,
-    search = true,
+    search = core.search_mode(core.ui()),
     select_desc = "open",
     keys = model.keys(opts.on_back ~= nil),
     start = start,

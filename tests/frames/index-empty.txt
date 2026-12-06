@@ -11,4 +11,4 @@
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
-╰───── j/k move  J/K header  ⏎ open  / search  l/h open/close  ⇥/za fold  e examples  q close ─────╯
+╰───── j/k move  J/K header  ⏎ open  / filter  l/h open/close  ⇥/za fold  e examples  q close ─────╯
