@@ -124,6 +124,12 @@ describe("viewer frames", function()
     end
   )
 
+  it("at 80 columns the legend still offers the index", function()
+    check("ui.notice", { { wait = "idle" }, { frame = "viewer-80" } }, "80x20")
+    local frame = vim.fn.readfile(frames.golden .. "/viewer-80.txt")
+    ok(frame[#frame]:find("I index", 1, true), frame[#frame])
+  end)
+
   it("a narrow window shows one pane; I swaps to the index and ⏎ returns to the page", function()
     check("levels", {
       { wait = "idle" },

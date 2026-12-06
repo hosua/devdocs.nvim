@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
 import { back, canBack, canForward, entryIndex, forward, neighbour, type Page, PAGE_KEYS, panes, start, textWidth, visit } from "./viewer_model.ts";
 
 const page = (path: string): Page => ({ slug: "d", path, title: path, md: `# ${path}` });
@@ -80,5 +81,24 @@ describe("page keys", () => {
     expect(new Set(PAGE_KEYS).size).toBe(PAGE_KEYS.length);
     for (const k of ["j", "k", "/", "n", "N", "G", "g", "H", "L", "q", "1", "0", "space", "return", "C-d"]) expect(PAGE_KEYS).toContain(k);
     expect(PAGE_KEYS).not.toContain(" ");
+  });
+});
+
+describe("page keys against the core", () => {
+  const core = process.env.OPENTUI_DIR ?? `${process.env.HOME}/dev/hosua/nvim/submodules/opentui.nvim`;
+  const lib = `${core}/ts/src/lib`;
+  const have = existsSync(`${lib}/mdview.tsx`) && existsSync(`${lib}/nav.ts`);
+
+  test.skipIf(!have)("every key MdView or its nav binds is silenced by PAGE_KEYS", () => {
+    const bound = new Set<string>();
+    const nav = readFileSync(`${lib}/nav.ts`, "utf8");
+    for (const m of nav.matchAll(/case "([^"]+)":/g)) bound.add(m[1] as string);
+    const md = readFileSync(`${lib}/mdview.tsx`, "utf8");
+    for (const m of md.matchAll(/key === "([^"]+)"/g)) bound.add(m[1] as string);
+    // a count is any digit; the nav's own regex for it
+    for (const d of "0123456789") bound.add(d);
+    expect(bound.size).toBeGreaterThan(15);
+    const missing = [...bound].filter((k) => !PAGE_KEYS.includes(k));
+    expect(missing).toEqual([]);
   });
 });

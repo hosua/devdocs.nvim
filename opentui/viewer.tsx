@@ -165,9 +165,9 @@ function Viewer({ args }: { args: ViewerArgs }) {
           focus === "index"
             ? PAGE_KEYS.map((key) => ({ key, desc: "", run: () => {}, hidden: true }))
             : [
-                { key: "]", desc: "next", run: (a) => ((view.current = a), step(1)), priority: 2 },
-                { key: "[", desc: "prev", run: (a) => ((view.current = a), step(-1)), priority: 2 },
-                { key: "I", desc: "index", run: (a) => ((view.current = a), setFocus("index")), priority: 3 },
+                { key: "]", desc: "next", run: (a) => ((view.current = a), step(1)), priority: 3 },
+                { key: "[", desc: "prev", run: (a) => ((view.current = a), step(-1)), priority: 3 },
+                { key: "I", desc: "index", run: (a) => ((view.current = a), setFocus("index")), priority: 2 },
                 { key: "C-w", desc: "index", run: () => setFocus("index"), hidden: true },
                 { key: "y", desc: "yank code", run: () => ask("yank"), priority: 4 },
                 { key: "e", desc: "buffer", run: () => ask("buffer"), priority: 5 },

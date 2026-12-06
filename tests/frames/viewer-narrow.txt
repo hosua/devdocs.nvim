@@ -17,4 +17,4 @@
 │   level with it is refused.                                        │
 │ - The glyphs are config: setup({ icons = { warn = "⚠", danger =    │
 │ All                                                                │
-╰──── j k move  ⇥/⇧⇥ link  ] next  [ prev  o output  q/Esc quit ─────╯
+╰──────── j k move  ⇥/⇧⇥ link  I index  o output  q/Esc quit ────────╯

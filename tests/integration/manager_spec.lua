@@ -287,6 +287,29 @@ describe("manager (core, fake host)", function()
     end)
   end)
 
+  it("d on a local doc is not asked and says where to remove it", function()
+    local cfg = require("devdocs.config").get()
+    local saved = cfg.sources
+    cfg.sources = { { name = "opentui", path = root .. "/tests/fixtures/localdocs/api" } }
+    store.invalidate()
+    with_rig(function(rec, toasts)
+      manager.open()
+      local id = support.ready(rec)
+      wait_for(function()
+        return table_rows(rec)["opentui~local"] ~= nil
+      end)
+      -- alone: nothing to remove but the toast, no confirm window
+      rec.peer(id, "event", { action = "remove", row = "opentui~local", marked = {}, query = "" })
+      wait_for(function()
+        return #toasts == 1
+      end)
+      ok(toasts[1].lines[1]:find("remove it from `sources`", 1, true), vim.inspect(toasts[1]))
+      eq(1, rec.launched)
+    end)
+    cfg.sources = saved
+    store.invalidate()
+  end)
+
   it("⏎ on an installed doc opens its index; on one that is not, says i installs it", function()
     with_rig(function(rec, toasts)
       local viewer = require "devdocs.ui.viewer"
