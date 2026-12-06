@@ -91,7 +91,9 @@ chk smoke_expect '⏎ open'
 contrast "DevDocs search"
 smoke_keys Enter
 chk wait_screen 'Text helpers|parse\(s\)'
-chk smoke_expect '⏎ follow'
+# the page opens in the viewer app on the core: the index left, the page right, its own keys
+chk smoke_expect '\] next'
+chk smoke_expect 'o browser'
 chk smoke_reject 'E[0-9]+:'
 smoke_keys q
 echo "== search: nothing found"
