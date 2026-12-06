@@ -126,7 +126,7 @@ export const textWidth = (pageW: number): number => Math.max(10, pageW - PAGE_PA
 /**
  * Every key the markdown view reacts to. While the index has the keyboard the page gets this table
  * as its own (hidden, doing nothing): the view runs a plugin key before anything of its own, so
- * nothing reaches it. The view has no `active` prop yet (a request to opentui.nvim, see DECISIONS.md).
+ * nothing reaches it. Only for a core whose MdView has no `active` prop (`ui.features.mdview_active`); a newer core gets `active = false` instead.
  */
 export const PAGE_KEYS: readonly string[] = [
   ...Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)),
