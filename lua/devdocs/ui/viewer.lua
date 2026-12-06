@@ -281,13 +281,7 @@ end
 
 --- @param url string
 --- @return string|nil slug, string|nil path
-function M.parse_devdocs_url(url)
-  local slug, path = url:match "^devdocs://([^/]+)/(.*)$"
-  if slug and paths.valid_slug(slug) then
-    return slug, path
-  end
-  return nil
-end
+M.parse_devdocs_url = paths.parse_devdocs_url
 
 --- Cursor on view.line (clamped); with view.topline the scroll position a
 --- history entry saved, else with view.top that line at the top of the

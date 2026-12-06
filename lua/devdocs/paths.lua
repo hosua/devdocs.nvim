@@ -69,6 +69,11 @@ function M.anchors_file(slug)
 end
 
 function M.pages_dir(slug)
+  -- a local source (local_source.lua) reads its pages where they are
+  local dir = require("devdocs.local_source").pages_dir(slug)
+  if dir then
+    return dir
+  end
   return M.doc_dir(slug) .. "/pages"
 end
 
@@ -122,6 +127,10 @@ end
 --- @param page string page path (fragment allowed, ignored)
 --- @return string absolute .md file
 function M.page_file(slug, page)
+  local lsrc = require "devdocs.local_source"
+  if lsrc.is_slug(slug) then
+    return lsrc.page_file(slug, (M.split_fragment(page))) or error(("devdocs: invalid page path %q"):format(page), 2)
+  end
   return M.pages_dir(slug) .. "/" .. M.encode_page((M.split_fragment(page)))
 end
 
@@ -129,6 +138,10 @@ end
 --- @param file string
 --- @return string|nil slug, string|nil page
 function M.page_from_file(file)
+  local lslug, lpage = require("devdocs.local_source").page_from_file(file)
+  if lslug then
+    return lslug, lpage
+  end
   local rel = file:sub(#M.docs_dir() + 2)
   if file:sub(1, #M.docs_dir() + 1) ~= M.docs_dir() .. "/" then
     return nil
@@ -138,6 +151,17 @@ function M.page_from_file(file)
     return nil
   end
   return slug, M.decode_page(encoded)
+end
+
+--- `devdocs://<slug>/<path>` (the links the converter writes) -> slug, path.
+--- @param url string
+--- @return string|nil slug, string|nil path
+function M.parse_devdocs_url(url)
+  local slug, path = url:match "^devdocs://([^/]+)/(.*)$"
+  if slug and M.valid_slug(slug) then
+    return slug, path
+  end
+  return nil
 end
 
 --- The page on devdocs.io, fragment included.

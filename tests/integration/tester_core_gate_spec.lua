@@ -10,7 +10,18 @@ local function fake(drop)
   for _, name in ipairs(core.REQUIRED) do
     f[name] = name ~= drop or nil
   end
-  return { features = f, list = function() error "core window opened on a fake" end, table = function() error "core window opened" end, input = function() error "core window opened" end }
+  return {
+    features = f,
+    list = function()
+      error "core window opened on a fake"
+    end,
+    table = function()
+      error "core window opened"
+    end,
+    input = function()
+      error "core window opened"
+    end,
+  }
 end
 
 describe("core gate", function()
@@ -32,7 +43,7 @@ describe("core gate", function()
 
   it("a core with no features table at all is too old", function()
     reset()
-    core.set({})
+    core.set {}
     eq(nil, (core.ui()))
   end)
 
@@ -41,7 +52,9 @@ describe("core gate", function()
     core.set(false)
     local list = require "devdocs.ui.list"
     local real, called = list.open, 0
-    list.open = function() called = called + 1 end
+    list.open = function()
+      called = called + 1
+    end
     local ok_, err = pcall(require("devdocs.ui.manager").open_any)
     list.open = real
     ok(ok_, tostring(err))
@@ -61,8 +74,12 @@ describe("core gate", function()
     config.get().ui.backend = "core"
     core.set(false)
     local msgs, real = {}, vim.notify
-    vim.notify = function(m) msgs[#msgs + 1] = m end
-    core.ui(); core.ui(); core.ui()
+    vim.notify = function(m)
+      msgs[#msgs + 1] = m
+    end
+    core.ui()
+    core.ui()
+    core.ui()
     vim.notify = real
     eq(1, #msgs)
     ok(msgs[1]:find("original windows", 1, true))
@@ -72,7 +89,9 @@ describe("core gate", function()
     reset()
     core.set(false)
     local msgs, real = {}, vim.notify
-    vim.notify = function(m) msgs[#msgs + 1] = m end
+    vim.notify = function(m)
+      msgs[#msgs + 1] = m
+    end
     core.ui()
     vim.notify = real
     eq(0, #msgs)

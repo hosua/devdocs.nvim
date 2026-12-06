@@ -1,0 +1,41 @@
+{
+  "entries": [
+    {
+      "name": "keys",
+      "path": "keys.md",
+      "type": "concept"
+    },
+    {
+      "name": "levels",
+      "path": "levels.md",
+      "type": "concept"
+    },
+    {
+      "name": "lib.MdView",
+      "path": "lib.MdView.md",
+      "type": "library"
+    },
+    {
+      "name": "ui.notice",
+      "path": "ui.notice.md",
+      "type": "function"
+    }
+  ],
+  "types": [
+    {
+      "name": "concept",
+      "count": 2,
+      "slug": "concept"
+    },
+    {
+      "name": "library",
+      "count": 1,
+      "slug": "library"
+    },
+    {
+      "name": "function",
+      "count": 1,
+      "slug": "function"
+    }
+  ]
+}
