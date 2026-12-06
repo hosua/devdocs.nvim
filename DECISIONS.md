@@ -118,3 +118,10 @@ download the same doc at once.
 - **projects.json merges on save** under the state lock (our records win over what
   another instance wrote; roots this session dropped as stale are not resurrected;
   `forget` replaces the file).
+
+## Manager restore: filter, version rows, install all (feature/manager-restore)
+
+- `/` filter: `search = "filter"` on the search results and the glossary (lists) when `ui.features.search_filter`, else jump. The manager is a `ui.table`, and the core's table accepts a boolean `search` only (pane.lua), so it keeps jump until the core has `table_search_filter`; `core.search_mode(ui, "table")` switches on that flag.
+- Version rows: a doc with two or more installed versions becomes a parent (`group:<base>`) whose children are all its listed versions; keys on a child act on that version, on the parent on all of them. Needs `table_tree`; without it the list is flat as before.
+- `A`: one danger confirm with the count and total size (default: cancel).
+- `V` range marking: the core has no range marks, so it is not built.
