@@ -156,7 +156,7 @@ describe("manager_model", function()
     )
   end)
 
-  it("keys: unique, described, remove is the only danger and confirms by itself", function()
+  it("keys: unique, described, remove and install all are the danger keys and confirms by itself", function()
     local seen, danger = {}, {}
     for _, k in ipairs(model.keys()) do
       ok(not seen[k.key], "key bound twice: " .. k.key)
@@ -167,12 +167,113 @@ describe("manager_model", function()
         eq(false, k.confirm)
       end
     end
-    eq({ "remove" }, danger)
+    table.sort(danger)
+    eq({ "install_all", "remove" }, danger)
     local has_core, keys = pcall(require, "opentui.keys")
     if has_core then
       for _, k in ipairs(model.keys()) do
         ok(not keys.is_reserved_in(k.key, { kind = "table", multi = true }), k.key .. " is a core key")
       end
     end
+  end)
+
+  describe("version rows (table tree)", function()
+    local function installed_py()
+      return {
+        ["python~3.12"] = { name = "Python", mtime = 100, db_size = 3e6, release = "3.12.1" },
+        ["python~3.9"] = { name = "Python", mtime = 100, db_size = 2e6, release = "3.9.1" },
+        ["lua~5.4"] = { name = "Lua", mtime = 100, db_size = 1e6, release = "5.4.1" },
+      }
+    end
+
+    it("without the tree option every doc is one flat row, as before", function()
+      local rows = model.rows(data { installed = installed_py() })
+      for _, r in ipairs(rows) do
+        eq(nil, r.children)
+      end
+    end)
+
+    it("a doc with two or more installed versions is a parent whose children are its versions", function()
+      local rows = model.rows(data { installed = installed_py() }, { tree = true })
+      local ids = vim.tbl_map(function(r)
+        return r.id
+      end, rows)
+      eq({ "lua~5.4", "group:python", "bash", "react" }, ids)
+      local parent = by_id(rows)["group:python"]
+      eq(true, parent.expanded)
+      eq("Python", parent.cells.name)
+      eq("2 installed", parent.cells.state)
+      eq("5.0 MB", parent.cells.size)
+      eq(
+        { "python~3.12", "python~3.9" },
+        vim.tbl_map(function(r)
+          return r.id
+        end, parent.children)
+      )
+      eq("installed", parent.children[1].cells.state)
+    end)
+
+    it("an uninstalled version of the doc is a child too, so install is per version", function()
+      local inst = installed_py()
+      inst["python~3.9"] = nil
+      inst["python~3.8"] = { name = "Python", mtime = 100, db_size = 2e6, release = "3.8.1" }
+      local d = data { installed = inst }
+      table.insert(d.docs, doc("python~3.8", "Python", "3.8"))
+      local parent = by_id(model.rows(d, { tree = true }))["group:python"]
+      eq(
+        { "python~3.12", "python~3.9", "python~3.8" },
+        vim.tbl_map(function(r)
+          return r.id
+        end, parent.children)
+      )
+      eq("", parent.children[2].cells.state)
+    end)
+
+    it("a parent takes the most urgent child's state colour; a running install shows in the parent", function()
+      local d = data {
+        installed = installed_py(),
+        jobs = { ["python~3.9"] = { slug = "python~3.9", stage = "download", progress = 0.5 } },
+      }
+      local parent = by_id(model.rows(d, { tree = true }))["group:python"]
+      eq("info", parent.hl)
+      eq("installing", parent.kind)
+    end)
+
+    it("targets: a parent stands for its versions, marks dedupe, a plain row is itself", function()
+      local d = data { installed = installed_py() }
+      eq({ "python~3.12", "python~3.9" }, model.targets({ row = { id = "group:python" } }, d, { tree = true }))
+      eq({ "python~3.9" }, model.targets({ row = { id = "python~3.9" } }, d, { tree = true }))
+      eq(
+        { "python~3.12", "python~3.9", "lua~5.4" },
+        model.targets({ marked = { "group:python", "python~3.9", "lua~5.4" } }, d, { tree = true })
+      )
+    end)
+  end)
+
+  describe("install all", function()
+    it("plans every listed doc that is not installed or running, with the bytes it will take", function()
+      local d = data {
+        installed = { ["lua~5.4"] = { name = "Lua", db_size = 1e6 } },
+        jobs = { react = { slug = "react", stage = "download", progress = 0.1 } },
+      }
+      local plan = model.install_all_plan(d)
+      eq({ "bash", "python~3.12", "python~3.9" }, plan.slugs)
+      eq(6e6, plan.bytes)
+    end)
+
+    it("the question names the count and the size and says how to refuse", function()
+      local text = model.install_all_text { slugs = { "a", "b", "c" }, bytes = 2.5e9 }
+      ok(text:find("3 docs", 1, true), text)
+      ok(text:find("2.5 GB", 1, true), text)
+      eq(
+        "Install 1 doc (12.0 MB)?",
+        model.install_all_text({ slugs = { "a" }, bytes = 12e6 }):match "^[^\n]+"
+      )
+    end)
+
+    it("nothing to install gives an empty plan", function()
+      local d = data { installed = { ["lua~5.4"] = {}, ["python~3.12"] = {}, ["python~3.9"] = {}, react = {}, bash = {} } }
+      eq({}, model.install_all_plan(d).slugs)
+    end)
   end)
 end)
