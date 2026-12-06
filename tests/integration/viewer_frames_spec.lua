@@ -31,8 +31,13 @@ local function args(path)
   return a
 end
 
-local function check(path, steps, size)
-  frames.check_app(viewer.ENTRY, args(path), steps, size)
+--- `core` replaces what the app is told about the core (`{}` is a core without MdView active and renderBlock).
+local function check(path, steps, size, core)
+  local a = args(path)
+  if core then
+    a.core = core
+  end
+  frames.check_app(viewer.ENTRY, a, steps, size)
 end
 
 describe("viewer frames", function()
@@ -150,5 +155,41 @@ describe("viewer frames", function()
       { wait = "idle" },
       { frame = "viewer-missing" },
     }, "110x24")
+  end)
+
+  it("an older core (no MdView active, no renderBlock) draws the same frames", function()
+    check("levels", { { wait = "idle" }, { key = "G" }, { frame = "viewer-wide" } }, "126x26", {})
+    check("keys", {
+      { wait = "idle" },
+      { key = "I" },
+      { key = "j" },
+      { key = "j" },
+      { frame = "viewer-index" },
+      { key = "return" },
+      { key = "j" },
+      { frame = "viewer-index-open" },
+      { key = "return" },
+      { wait = "idle" },
+      { frame = "viewer-index-page" },
+      { key = "j" },
+      { frame = "viewer-index-scrolled" },
+    }, "110x24", {})
+  end)
+
+  it("the index has the keyboard: the page binds nothing, so j in the index never scrolls the page", function()
+    check("levels", {
+      { wait = "idle" },
+      { key = "I" },
+      { key = "G" },
+      { key = "j" },
+      { frame = "viewer-index-silent" },
+    }, "110x24")
+    check("levels", {
+      { wait = "idle" },
+      { key = "I" },
+      { key = "G" },
+      { key = "j" },
+      { frame = "viewer-index-silent" },
+    }, "110x24", {})
   end)
 end)
