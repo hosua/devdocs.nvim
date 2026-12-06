@@ -112,7 +112,7 @@ function M.spec(state)
     title = model.title(state.query, state.mode),
     sections = sections,
     columns = 1,
-    search = true,
+    search = core.search_mode(core.ui()),
     esc = "close",
     select_desc = "open",
     keys = model.keys(state.mode),

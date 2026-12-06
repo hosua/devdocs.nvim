@@ -19,6 +19,10 @@ local core_root = vim.fn.fnamemodify(vim.api.nvim_get_runtime_file("lua/opentui/
 local schema = schema_lib.load(core_root)
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
 
+local function model_plan(data)
+  return require("devdocs.ui.manager_model").install_all_plan(data)
+end
+
 local function wait_for(fn, ms)
   vim.wait(ms or 10000, fn, 10)
   ok(fn(), "timed out")
@@ -404,6 +408,121 @@ describe("manager (core, fake host)", function()
       end)
       detect.missing_docs = real
       assert(success, err)
+    end)
+  end)
+
+  it("/ in the manager is the jump search until the core's table takes the filter", function()
+    with_rig(function(rec)
+      manager.open()
+      support.ready(rec)
+      eq(core.has(ui, "table_search_filter") and "filter" or true, rec.last("mount").payload.spec.search)
+    end)
+  end)
+
+  it("a doc with several installed versions folds into a parent with a row per version", function()
+    with_rig(function(rec, toasts)
+      installer.uninstall "alpha"
+      store.invalidate()
+      manager.open()
+      local id = support.ready(rec)
+      wait_for(function()
+        return table_rows(rec)["alpha"] ~= nil
+      end)
+      local d = manager.data()
+      local metas = {}
+      for _, v in ipairs { "3.9", "3.10" } do
+        local slug = "python~" .. v
+        table.insert(
+          d.docs,
+          { slug = slug, name = "Python", version = v, release = v .. ".1", mtime = 100, db_size = 2e6 }
+        )
+        metas[slug] = { name = "Python", release = v .. ".1", mtime = 100, db_size = 2e6 }
+      end
+      -- the window re-reads the store on every redraw: show it two more installed versions
+      local real_installed, real_meta = store.installed, store.meta
+      store.installed = function()
+        return vim.list_extend(real_installed(), { "python~3.9", "python~3.10" })
+      end
+      store.meta = function(slug)
+        return metas[slug] or real_meta(slug)
+      end
+      local restore = function()
+        store.installed, store.meta = real_installed, real_meta
+      end
+      local done, err = pcall(function()
+        manager.refresh()
+        vim.wait(2000, function()
+          return table_rows(rec)["group:python"] ~= nil
+        end)
+        ok(table_rows(rec)["group:python"], vim.inspect(vim.tbl_keys(table_rows(rec))))
+        local parent = table_rows(rec)["group:python"]
+        eq(true, parent.expanded)
+        eq("2 versions", parent.cells.version)
+        eq(
+          { "python~3.10", "python~3.9" },
+          vim.tbl_map(function(r)
+            return r.id
+          end, parent.children)
+        )
+        eq({}, schema_lib.validate_message(schema, rec.last "mount"))
+        -- d on one version names only that version
+        rec.peer(id, "event", { action = "remove", row = "python~3.9", marked = {}, query = "" })
+        wait_for(function()
+          return rec.launched == 2
+        end)
+        local confirm_id = support.ready(rec)
+        local text = table.concat(rec.last("mount").payload.spec.lines, "\n")
+        ok(text:find("python~3.9", 1, true) and not text:find("python~3.10", 1, true), text)
+        rec.peer(confirm_id, "event", { action = "choice", value = "n" })
+        -- d on the parent names every version
+        rec.peer(id, "event", { action = "remove", row = "group:python", marked = {}, query = "" })
+        wait_for(function()
+          return rec.launched == 3
+        end)
+        local second = support.ready(rec)
+        local all = table.concat(rec.last("mount").payload.spec.lines, "\n")
+        ok(all:find("python~3.9", 1, true) and all:find("python~3.10", 1, true), all)
+        rec.peer(second, "event", { action = "choice", value = "n" })
+      end)
+      restore()
+      assert(done, err)
+    end)
+  end)
+
+  it("A asks once, naming how many docs and how much disk; n installs nothing, y installs them all", function()
+    with_rig(function(rec, toasts)
+      installer.uninstall "alpha"
+      installer.uninstall "beta~2"
+      store.invalidate()
+      manager.open()
+      local id = support.ready(rec)
+      wait_for(function()
+        return table_rows(rec)["alpha"] ~= nil
+      end)
+      local want = #model_plan(manager.data()).slugs
+      ok(want >= 2, "fixture docs missing")
+      rec.peer(id, "event", { action = "install_all", row = "alpha", marked = {}, query = "" })
+      wait_for(function()
+        return rec.launched == 2
+      end)
+      local confirm_id = support.ready(rec)
+      local confirm = rec.last("mount").payload.spec
+      eq("confirm", confirm.kind)
+      eq(true, confirm.danger)
+      ok(confirm.lines[1]:find(("Install %d docs"):format(want), 1, true), confirm.lines[1])
+      for _, c in ipairs(confirm.choices) do
+        eq(c.key == "n", c.default == true)
+      end
+      rec.peer(confirm_id, "event", { action = "choice", value = "n" })
+      ok(not store.is_installed "alpha", "n installed something")
+      rec.peer(id, "event", { action = "install_all", row = "alpha", marked = {}, query = "" })
+      wait_for(function()
+        return rec.launched == 3
+      end)
+      rec.peer(support.ready(rec), "event", { action = "choice", value = "y" })
+      wait_for(function()
+        return store.is_installed "alpha" and store.is_installed "beta~2"
+      end)
     end)
   end)
 

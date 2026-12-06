@@ -27,6 +27,7 @@ function M.keys()
     { key = "a", desc = "install-project", action = "project", priority = 3 },
     { key = "r", desc = "re-detect", action = "refresh", priority = 3 },
     { key = "U", desc = "update all", action = "update_all", priority = 5 },
+    { key = "A", desc = "install all", action = "install_all", priority = 6, danger = true, confirm = false },
     { key = "e", desc = "enable/disable", action = "toggle", priority = 6 },
     { key = "o", desc = "browser", action = "browser", priority = 5 },
   }
@@ -131,12 +132,117 @@ local function synthetic(slug, meta)
   }
 end
 
+--- The slug without its version: "python~3.12" is "python".
+local function base_of(slug)
+  return (slug:match "^(.-)~" or slug)
+end
+
+--- Prefix of a parent row's id; a version row keeps its slug as id.
+M.GROUP_PREFIX = "group:"
+
+--- Fold the rows of one doc into a parent when two or more of its versions are installed (or
+--- installing): the parent shows the total size and a summary, the children are every listed
+--- version, newest first, each acting for itself.
+--- @param rows table[] flat rows
+--- @param data table
+--- @return table[] rows
+function M.group(rows, data)
+  local by_base, order = {}, {}
+  for _, r in ipairs(rows) do
+    local base = base_of(r.id)
+    if not by_base[base] then
+      by_base[base] = {}
+      order[#order + 1] = base
+    end
+    table.insert(by_base[base], r)
+  end
+  local out = {}
+  for _, base in ipairs(order) do
+    local members = by_base[base]
+    local present = 0
+    for _, r in ipairs(members) do
+      if r.data.rank <= 5 and r.data.status ~= "error" then
+        present = present + 1
+      end
+    end
+    if #members < 2 or present < 2 then
+      vim.list_extend(out, members)
+    else
+      table.sort(members, function(a, b)
+        local c = manifest.compare_versions(a.data.doc.version or "", b.data.doc.version or "")
+        if c ~= 0 then
+          return c > 0
+        end
+        return a.id < b.id
+      end)
+      local bytes, rank, best = 0, 9, nil
+      local slugs = {}
+      for _, r in ipairs(members) do
+        slugs[#slugs + 1] = r.id
+        local meta = (data.installed or {})[r.id]
+        if r.data.rank <= 5 then
+          bytes = bytes + ((type(meta) == "table" and meta.db_size) or r.data.doc.db_size or 0)
+        end
+        if r.data.rank < rank then
+          rank, best = r.data.rank, r
+        end
+      end
+      local name = members[1].data.doc.name or base
+      for _, r in ipairs(members) do
+        -- a version row says which version it is; the parent already has the bare name
+        local v = r.data.doc.version or ""
+        if v ~= "" then
+          r.cells.name = ("%s %s"):format(r.data.doc.name or base, v)
+        end
+      end
+      out[#out + 1] = {
+        id = M.GROUP_PREFIX .. base,
+        cells = {
+          name = name,
+          version = ("%d versions"):format(#members),
+          size = render.size(bytes),
+          released = "",
+          state = ("%d installed"):format(present),
+        },
+        hl = best and best.hl,
+        sort = { name = name:lower(), version = "", size = bytes, released = "", state = rank },
+        kind = best and best.kind,
+        expanded = true,
+        children = members,
+        data = {
+          group = base,
+          slugs = slugs,
+          status = best and best.data.status,
+          rank = rank,
+          doc = members[1].data.doc,
+        },
+      }
+    end
+  end
+  return out
+end
+
+--- Every id that stands for slugs: a parent row's id gives its versions.
+--- @param rows table[]
+--- @return table<string, string[]>
+function M.groups(rows)
+  local out = {}
+  for _, r in ipairs(rows) do
+    if r.data and r.data.group then
+      out[r.id] = r.data.slugs
+    end
+  end
+  return out
+end
+
 --- One table row per doc: every doc the manifest lists, plus installed docs and running jobs it does
 --- not list. Installed and busy docs first, then the ones this project suggests, then the rest;
 --- inside a group by name, newest version first.
 --- @param data { docs: table[], installed: table<string, table>, jobs: table<string, table>, disabled: table<string, boolean>, suggested: table<string, boolean>, release_dates: table<string, table> }
+--- @param opts { tree: boolean|nil }|nil tree: docs with two or more installed versions fold into one parent row
 --- @return table[] rows
-function M.rows(data)
+function M.rows(data, opts)
+  opts = opts or {}
   local by_slug = manifest.by_slug(data.docs or {})
   local slugs, seen = {}, {}
   local function add(slug)
@@ -192,6 +298,9 @@ function M.rows(data)
       data = { slug = slug, status = status, doc = doc, rank = STATE_RANK[status] or 9 },
     }
   end
+  if opts.tree then
+    out = M.group(out, data)
+  end
   table.sort(out, function(a, b)
     local ga = a.data.rank <= 5 and 1 or (a.data.rank == 6 and 2 or 3)
     local gb = b.data.rank <= 5 and 1 or (b.data.rank == 6 and 2 or 3)
@@ -210,17 +319,65 @@ function M.rows(data)
   return out
 end
 
---- The slugs a key acts on: the marked rows when any are marked, else the row under the cursor.
+--- The slugs a key acts on: the marked rows when any are marked, else the row under the cursor. A
+--- parent row (version rows on) stands for every version under it.
 --- @param ctx { row: table|nil, marked: string[]|nil }
+--- @param data table|nil with `opts.tree`, the data the rows came from
+--- @param opts { tree: boolean|nil }|nil
 --- @return string[]
-function M.targets(ctx)
+function M.targets(ctx, data, opts)
+  local ids
   if ctx.marked and #ctx.marked > 0 then
-    return vim.deepcopy(ctx.marked)
+    ids = vim.deepcopy(ctx.marked)
+  elseif ctx.row and ctx.row.id then
+    ids = { ctx.row.id }
+  else
+    return {}
   end
-  if ctx.row and ctx.row.id then
-    return { ctx.row.id }
+  if not (data and opts and opts.tree) then
+    return ids
   end
-  return {}
+  local groups = M.groups(M.rows(data, opts))
+  local out, seen = {}, {}
+  for _, id in ipairs(ids) do
+    for _, slug in ipairs(groups[id] or { id }) do
+      if not seen[slug] then
+        seen[slug] = true
+        out[#out + 1] = slug
+      end
+    end
+  end
+  return out
+end
+
+--- What `A` installs: every listed doc that is neither installed nor running, and what it takes.
+--- @param data table
+--- @return { slugs: string[], bytes: number }
+function M.install_all_plan(data)
+  local slugs, bytes = {}, 0
+  for _, d in ipairs(data.docs or {}) do
+    local job = (data.jobs or {})[d.slug]
+    local busy = job and job.stage ~= "done" and job.stage ~= "error"
+    if not (data.installed or {})[d.slug] and not busy then
+      slugs[#slugs + 1] = d.slug
+      bytes = bytes + (d.db_size or 0)
+    end
+  end
+  table.sort(slugs)
+  return { slugs = slugs, bytes = bytes }
+end
+
+--- The question of `A`: the count and the size first, then what it means.
+--- @param plan { slugs: string[], bytes: number }
+--- @return string
+function M.install_all_text(plan)
+  local n = #plan.slugs
+  local size = render.size(plan.bytes)
+  return ("Install %d doc%s%s?\nThis downloads every doc that is not installed yet.\nUpdate and remove still act per doc."):format(
+    n,
+    n == 1 and "" or "s",
+    size ~= "" and (" (" .. size .. ")") or ""
+  )
 end
 
 --- Split slugs by what a key can do with them.
