@@ -328,7 +328,7 @@ require("devdocs").setup {
 
 It shows up as `opentui~local` in search, the list and the index; it cannot be installed, updated or removed from devdocs. Relative links between its pages work in the viewer.
 
-Pages of a local doc put an example and its `output` side by side when both fit the window. When they do not, the output is hidden and the legend offers `o output`, which shows it stacked under the example (`o` again hides it).
+Pages of a local doc put an example and its `output` side by side when both fit the window. When they do not, the output is hidden and the legend offers `o output`, which shows it stacked under the example (`o` again hides it). With a recent opentui.nvim (`mdview_render_block`) the pair is one block the viewer draws itself, so the example is coloured like every other code block; an older one gets a plain text block.
 
 ## How a lookup picks its docs
 
