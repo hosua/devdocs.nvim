@@ -1,0 +1,24 @@
+╭───────────────────────────────────── opentui local › concept › levels ─────────────────────────────────────╮
+│  ▾ concept   2               │ levels                                                                     █│
+│      keys                    │                                                                            █│
+│      levels                  │ A level gives a message or a dialog a meaning: the border colour and a     █│
+│  ▸ library   1               │ glyph in front of the title. It is a field on ui.notice, ui.toast and ui.  █│
+│  ▸ function  1               │ confirm.                                                                   █│
+│                              │                                                                            █│
+│                              │ Fields                                                                     █│
+│                              │                                                                            ▀│
+│                              │ - level = "plain" | "info" | "warn" | "danger".                             │
+│                              │   - plain: no glyph, default tokens. info: the info token. warn: the warn   │
+│                              │     token and icons.warn. danger: the danger token and icons.danger.        │
+│                              │ - "ok" stays a level with the ok token. "error" is an alias of "danger".    │
+│                              │ - danger = true on a confirm is level = "danger". A different level with    │
+│                              │   it is refused.                                                            │
+│                              │ - The glyphs are config: setup({ icons = { warn = "⚠", danger = "✖", info   │
+│                              │   = "", ok = "" } }). "" draws none.                                        │
+│                              │ - Colours are theme tokens, never hex. See colours and contrast (colours-   │
+│                              │   and-contrast.md).                                                         │
+│                              │ - A danger confirm draws the choices that are not the default as danger.    │
+│                              │ - ui.confirm.yn and ui.confirm.ync take the level in opts.                  │
+│                              │                                                                             │
+│                              │ 0%                                                                          │
+╰──── j/k move  ⏎ open  / search  J/K top level  l/h open/close  ⇥/za fold  zR/zM all  gg/G ends  q page ────╯
