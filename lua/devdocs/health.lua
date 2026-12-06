@@ -86,7 +86,7 @@ function M.check()
   else
     h.info(root .. " does not exist yet (created on first install)")
   end
-  local installed = store.installed()
+  local installed = store.managed()
   if #installed == 0 then
     h.info "no docs installed (:DevDocs install, :DevDocs list)"
   else

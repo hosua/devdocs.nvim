@@ -1,0 +1,24 @@
+╭─────────────────────────────────── opentui local › function › ui.notice ───────────────────────────────────╮
+│  ▾ concept      2            │ ui.notice                                                                  █│
+│      keys                    │                                                                            █│
+│      levels                  │ ui.notice(lines, opts) shows a message to read. It stays until the cursor  █│
+│  ▸ library      1            │ moves, or with wait = true until ⏎. It is a Lua float: no process starts.  █│
+│  ▾ function     1            │                                                                            █│
+│      ui.notice               │ Fields                                                                     █│
+│                              │                                                                            █│
+│                              │ - lines: a string or a list of strings.                                     │
+│                              │ - opts.level, opts.title: the level picks the border colour and the glyph.  │
+│                              │   See levels (levels.md).                                                   │
+│                              │ - opts.wait = true: stays until ⏎ or Esc.                                   │
+│                              │ - opts.timeout_ms = false: never times out.                                 │
+│                              │ - opts.dismiss_on: closes it on an event, a list of events, or when a       │
+│                              │   function returns true.                                                    │
+│                              │   - { event = "User CapsLockOff" } or { event = "CursorMoved", pattern =    │
+│                              │     "..." }.                                                                │
+│                              │   - poll_ms (default 200, at least 20) sets how often a function is         │
+│                              │     polled.                                                                 │
+│                              │ - opts.position, opts.focusable, opts.keys, opts.on_action, opts.on_close(  │
+│                              │   reason).                                                                  │
+│                              │ - Returns a handle with win, close(reason) and is_open().                   │
+│                              │ 0%                                                                          │
+╰───── j k move  gg G first, last  ⇥/⇧⇥ link  L forward  ] next  [ prev  I index  o output  q/Esc quit ──────╯

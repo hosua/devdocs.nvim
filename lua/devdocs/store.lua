@@ -30,6 +30,7 @@ end
 --- Drop every cached record (one slug, or all).
 --- @param slug string|nil
 function M.invalidate(slug)
+  require("devdocs.local_source").reset()
   if slug then
     cache.meta[slug], cache.entries[slug], cache.names[slug], cache.anchors[slug] = nil, nil, nil, nil
   else
@@ -187,12 +188,14 @@ end
 --- @return table|nil meta
 function M.meta(slug)
   if cache.meta[slug] == nil then
-    cache.meta[slug] = M.read_json(paths.meta_file(slug)) or false
+    local lsrc = require "devdocs.local_source"
+    -- a local source (local_source.lua) has no meta.json: its meta is made from index.json
+    cache.meta[slug] = lsrc.meta(slug) or M.read_json(paths.meta_file(slug)) or false
   end
   return cache.meta[slug] or nil
 end
 
---- Slugs with a readable meta.json, sorted.
+--- Slugs with a readable meta.json, plus the local sources (local_source.lua), sorted.
 --- @return string[]
 function M.installed()
   if cache.installed then
@@ -207,6 +210,9 @@ function M.installed()
       end
     end
   end
+  for _, slug in ipairs(require("devdocs.local_source").slugs()) do
+    out[#out + 1] = slug
+  end
   table.sort(out)
   cache.installed = out
   return vim.deepcopy(out)
@@ -216,6 +222,21 @@ end
 --- @return boolean
 function M.is_installed(slug)
   return paths.valid_slug(slug) and M.meta(slug) ~= nil
+end
+
+--- A doc read from a folder (config `sources`), not installed: nothing may update or remove it.
+--- @param slug string
+--- @return boolean
+function M.is_local(slug)
+  return require("devdocs.local_source").is_local(slug)
+end
+
+--- Installed docs only: what an update, a prune or the health check manages.
+--- @return string[]
+function M.managed()
+  return vim.tbl_filter(function(slug)
+    return not M.is_local(slug)
+  end, M.installed())
 end
 
 -- ---------------------------------------------------------------- entries / anchors
@@ -231,6 +252,11 @@ end
 function M.entries(slug)
   if cache.entries[slug] then
     return cache.entries[slug]
+  end
+  local lentries = require("devdocs.local_source").entries(slug)
+  if lentries then
+    cache.entries[slug] = lentries
+    return lentries
   end
   local content = M.read_file(paths.entries_file(slug)) or ""
   local out = {}

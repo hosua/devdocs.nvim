@@ -1,0 +1,20 @@
+╭───────────────── opentui local › concept › levels ─────────────────╮
+│ levels                                                            █│
+│                                                                   █│
+│ A level gives a message or a dialog a meaning: the border colour  █│
+│ and a glyph in front of the title. It is a field on ui.notice,    █│
+│ ui.toast and ui.confirm.                                          ▀│
+│                                                                    │
+│ Fields                                                             │
+│                                                                    │
+│ - level = "plain" | "info" | "warn" | "danger".                    │
+│   - plain: no glyph, default tokens. info: the info token. warn:   │
+│     the warn token and icons.warn. danger: the danger token and    │
+│     icons.danger.                                                  │
+│ - "ok" stays a level with the ok token. "error" is an alias of     │
+│   "danger".                                                        │
+│ - danger = true on a confirm is level = "danger". A different      │
+│   level with it is refused.                                        │
+│ - The glyphs are config: setup({ icons = { warn = "⚠", danger =    │
+│ All                                                                │
+╰──────── j k move  ⇥/⇧⇥ link  I index  o output  q/Esc quit ────────╯

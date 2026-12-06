@@ -1,0 +1,26 @@
+╭───────────────────────────────────────────── opentui local › concept › levels ─────────────────────────────────────────────╮
+│  ▾ concept   2                   │ })                                                                                      │
+│      keys                        │                                                                                         │
+│      levels                      │ local ui = require("opentui.ui")                                                        │
+│  ▸ library   1                   │ local ok, err = pcall(ui.confirm, { level = "loud", choices = { { key = "y", label =    │
+│  ▸ function  1                   │ "yes" } } })                                                                            │
+│                                  │ return err                                                                              │
+│                                  │                                                                                         │
+│                                  │ -- a user without a wide-glyph font changes the glyph, or draws none │ {                │
+│                                  │ require("opentui").setup({ icons = { warn = "!", danger = "" } })    │   danger = "",   │
+│                                  │ return require("opentui.config").get().icons                         │   info = "",     │
+│                                  │                                                                      │   ok = "",       │
+│                                  │                                                                      │   warn = "!"     │
+│                                  │                                                                      │ }                │
+│                                  │                                                                                         │
+│                                  │ Errors                                                                                 ▄│
+│                                  │                                                                                        █│
+│                                  │ - level: expected "plain", "info", "warn", "danger", "ok" or "error", got "loud".      █│
+│                                  │ - danger: danger = true is level = "danger", and level is "warn".                      █│
+│                                  │ - icons.name: unknown field and icons.warn: expected a one-line string.                █│
+│                                  │                                                                                        █│
+│                                  │ Feature flag                                                                           █│
+│                                  │                                                                                        █│
+│                                  │ - ui.features.levels                                                                   █│
+│                                  │ 100%                                                                                    │
+╰──── j k move  gg G first, last  ^d ^u half page  ⇥/⇧⇥ link  ] next  [ prev  I index  y yank code  o output  q/Esc quit ────╯

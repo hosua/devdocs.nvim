@@ -110,6 +110,14 @@ M.defaults = {
     backend = "auto",
   },
 
+  -- Local doc folders, read like installed docs (never written to): each is a folder with an
+  -- index.json and markdown pages, the shape opentui.nvim's docs/api ships. A source is
+  -- { name = "opentui", path = "~/dev/opentui.nvim" } (the folder, or a plugin root that has
+  -- docs/api/index.json); it shows up as the doc `opentui~local`.
+  sources = {},
+  -- true: also add every plugin on 'runtimepath' that ships docs/api/index.json.
+  detect_local_docs = false,
+
   -- filetype -> { slug bases }, merged over the built-in table (lua/devdocs/langmap.lua).
   extra_filetypes = {},
   -- Mason package name -> { slug bases }, merged over the built-in table.
@@ -169,6 +177,12 @@ local function validate(cfg)
   vim.validate("lookup.smart", cfg.lookup.smart, "boolean")
   vim.validate("lookup.explain", cfg.lookup.explain, "boolean")
   vim.validate("list.release_dates", cfg.list.release_dates, "boolean")
+  vim.validate("sources", cfg.sources, vim.islist, "a list of { name, path }")
+  for i, src in ipairs(cfg.sources) do
+    vim.validate(("sources[%d].name"):format(i), type(src) == "table" and src.name, "string")
+    vim.validate(("sources[%d].path"):format(i), type(src) == "table" and src.path, "string")
+  end
+  vim.validate("detect_local_docs", cfg.detect_local_docs, "boolean")
   vim.validate("ui.backend", cfg.ui.backend, function(v)
     return v == "auto" or v == "core" or v == "legacy"
   end, "'auto', 'core' or 'legacy'")

@@ -1,0 +1,20 @@
+╭────────────────────────────────────────────────────────────────────────────────── opentui local › function › ui.notice ───────────────────────────────────────────────────────────────────────────────────╮
+│  ▸ concept      2                │ - lines: a string or a list of strings.                                                                                                                                │
+│  ▸ library      1                │ - opts.level, opts.title: the level picks the border colour and the glyph. See levels (levels.md).                                                                     │
+│  ▾ function     1                │ - opts.wait = true: stays until ⏎ or Esc.                                                                                                                             █│
+│      ui.notice                   │ - opts.timeout_ms = false: never times out.                                                                                                                           █│
+│                                  │ - opts.dismiss_on: closes it on an event, a list of events, or when a function returns true.                                                                          █│
+│                                  │   - { event = "User CapsLockOff" } or { event = "CursorMoved", pattern = "..." }.                                                                                     █│
+│                                  │   - poll_ms (default 200, at least 20) sets how often a function is polled.                                                                                           █│
+│                                  │ - opts.position, opts.focusable, opts.keys, opts.on_action, opts.on_close(reason).                                                                                    █│
+│                                  │ - Returns a handle with win, close(reason) and is_open().                                                                                                              │
+│                                  │ - A dismiss_on event that fires where Neovim forbids closing a window (TextYankPost) closes it as soon as the event is over.                                           │
+│                                  │                                                                                                                                                                        │
+│                                  │ Examples                                                                                                                                                               │
+│                                  │                                                                                                                                                                        │
+│                                  │ local h = require("opentui.ui").notice({ "Saved 3 files.", "Nothing to commit." }, { level = "info", title = "Done" })                                                 │
+│                                  │ return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(h.win), 0, -1, false)                                                                                       │
+│                                  │                                                                                                                                                                        │
+│                                  │ -- closes on its event, with reason "event"                                  │ {                                                                                       │
+│                                  │ 1/1  levels  →  levels.md                                                                                                                                              │
+╰─────────────── j k move  gg G first, last  ^d ^u half page  ^f ^b page  1-9 count  / n N search  ⇥/⇧⇥ link  ⏎ follow  ] next  [ prev  I index  y yank code  e buffer  o output  q/Esc quit ───────────────╯

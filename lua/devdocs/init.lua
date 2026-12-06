@@ -86,6 +86,10 @@ function M.install(slug, opts)
   local installer = require "devdocs.installer"
   local manifest = require "devdocs.manifest"
   local detect = require "devdocs.detect"
+  if slug and slug ~= "" and require("devdocs.store").is_local(slug) then
+    notify(("%s is a local source (config `sources`): it is read from its folder, nothing to install"):format(slug))
+    return
+  end
   manifest.get(function(docs, err)
     if not docs then
       notify(err or "no docs list", vim.log.levels.ERROR)
@@ -144,7 +148,7 @@ function M.install_all(opts)
       return
     end
     local installed = {}
-    for _, s in ipairs(store.installed()) do
+    for _, s in ipairs(store.managed()) do
       installed[s] = store.meta(s)
     end
     local plan = installer.plan(
@@ -234,7 +238,7 @@ function M.prune(opts)
   local store = require "devdocs.store"
   local function run(docs)
     local installed = {}
-    for _, s in ipairs(store.installed()) do
+    for _, s in ipairs(store.managed()) do
       installed[s] = store.meta(s) or {}
     end
     local base = opts.base and opts.base ~= "" and manifest.base(opts.base) or nil

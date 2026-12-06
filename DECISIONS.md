@@ -1,5 +1,32 @@
 # Decisions
 
+## 2026-12-05: local sources and the viewer on the core (feature/local-source-viewer)
+
+Context: PLAN-core-additions.md section 9 and design/docs/plugins/devdocs.md ("Viewer").
+
+- **A local source is a doc, not a new kind of thing.** `local_source.lua` answers `store.meta`,
+  `store.installed`, `store.entries` and `paths.pages_dir/page_file/page_from_file` for a slug ending in
+  `~local`, so search, ripgrep, the manager, the index and the viewer need no second code path. Installs,
+  updates, `prune` and `health` use `store.managed()` (installed only); `installer.install/uninstall`
+  refuse a local slug and never delete its folder.
+- **`detect_local_docs` is off by default.** A plugin on the runtimepath that ships docs/api would change
+  every list (and every frame snapshot) on a machine that did not ask for it. `sources` is the opt-in.
+- **`o` has two meanings on purpose.** On a DevDocs page it opens the browser; a local page has no web page,
+  so `o` is the output toggle there (listed only while a pair is hidden or stacked). No clash, so no new key.
+- **The layout runs in the app, not in Lua.** `opentui/layout.ts` lays example/output pairs out at the page
+  width, so a resize or `o` needs no round trip and the frame tests need no handler. Side by side is one
+  `text` block, so that block has no syntax colours (MdView has no per-block hook; request below).
+- **The pane that is not focused is silenced by shadowing, not by a flag.** `MdView` has no `active` prop
+  (`Tree` has), so while the index has the keyboard the page gets every key it reacts to as a hidden no-op
+  plugin key (`PAGE_KEYS`). Requests to opentui.nvim: `MdView active`, and a `renderBlock` prop for
+  coloured side-by-side blocks.
+- **`y` asks when a page has several code blocks.** MdView has no cursor, so there is no "block under the
+  cursor"; one block is copied, several go to `vim.ui.select`.
+- **Fixed rule, one cell of margin.** A fenced block loses `FENCE_INSET` (2) cells on top of the page padding;
+  measured against the binary, 1 fits only because the scrollbar overlays the last column.
+- **Popup fallback tests** (`fallback_spec`) fail headless against core main as well as before this branch
+  (the popup window needs a UI); not touched here.
+
 ## 2026-12-04: devdocs windows on the OpenTUI core (feature/ui-on-core)
 
 Context: design/docs/plugins/devdocs.md moves search, the manager, the glossary and the viewer

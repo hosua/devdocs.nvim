@@ -186,6 +186,15 @@ files' mtimes once per session). See :DevDocs detect and :DevDocs resync.
   n N         next / previous section
   c C         next / previous chapter
 
+  On opentui.nvim (a build with app_mdview) the float view of a page is an
+  app: the doc's index on the left, the page on the right.
+  j k gg G / n N  move, search      <Tab> <CR>  pick and follow a link
+  <BS> H L        back, forward     ] [         next, previous entry
+  I (<C-w>)       index / page      o           browser (local page: output)
+  y               yank a code block e           the page as a buffer in a split
+  Local docs (config `sources`, `detect_local_docs`) put an example and
+  its output side by side when both fit, else `o` shows the output.
+
   A section is any heading (# to ######) outside code blocks. A chapter
   is a heading at the page's chapter level or above: the shallowest
   level that repeats after the page's first heading (its title), e.g.
