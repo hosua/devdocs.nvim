@@ -565,10 +565,21 @@ function M.open(view)
     notify(("%s is not installed (:DevDocs install %s)"):format(view.slug, view.slug), vim.log.levels.WARN)
     return
   end
+  -- the float view of a page is the OpenTUI app when the core can show it; split and tab views,
+  -- the examples, and a viewer that is already open (it is reused) stay here
+  if
+    current == nil
+    and (view.mode == "section" or view.mode == "page")
+    and (view.view_mode or config.get().view.mode) == "float"
+    and require("devdocs.ui.app_viewer").open(view)
+  then
+    return
+  end
   show(M.normalize(view), current ~= nil)
 end
 
 function M.close()
+  require("devdocs.ui.app_viewer").close()
   if current then
     current.float:close()
     current = nil
@@ -577,7 +588,10 @@ end
 
 --- @return DevDocsView|nil
 function M.current_view()
-  return current and current.view or nil
+  if current then
+    return current.view
+  end
+  return require("devdocs.ui.app_viewer").current_view()
 end
 
 --- The cursor line and top line of the viewer window, or of the view

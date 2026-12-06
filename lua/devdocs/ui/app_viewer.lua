@@ -15,6 +15,9 @@ local store = require "devdocs.store"
 
 local M = {}
 
+--- The open window: { handle, shown = { slug, path } } (what it shows now), or nil.
+local current
+
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h:h")
 --- The app's entry file.
 M.ENTRY = root .. "/opentui/viewer.tsx"
@@ -229,8 +232,9 @@ function M.handlers(shown)
     return type(p) == "table" and type(p.slug) == "string" and type(p.path) == "string" and p
   end
   local function remember(reply)
-    if reply.page and reply.page.doc then
-      shown.slug = reply.page.doc.slug
+    if reply.page then
+      shown.slug = reply.page.doc and reply.page.doc.slug or shown.slug
+      shown.page = { slug = reply.page.slug, path = reply.page.path }
     end
     return reply
   end
@@ -323,15 +327,45 @@ function M.open(view)
     pcall(hook, view.slug, view.path)
   end
   local width, height = M.size()
-  return ui.app {
+  local shown = { slug = view.slug, page = { slug = view.slug, path = view.path } }
+  local handle
+  handle = ui.app {
     id = "devdocs.viewer",
     title = args.page.title,
     entry = M.ENTRY,
     args = args,
-    handlers = M.handlers { slug = view.slug },
+    handlers = M.handlers(shown),
     width = width,
     height = height,
+    on_close = function()
+      if current and current.handle == handle then
+        current = nil
+      end
+    end,
   }
+  current = { handle = handle, shown = shown }
+  return handle
+end
+
+--- Close the window (the original viewer's `close` calls this too).
+function M.close()
+  if current then
+    local h = current.handle
+    current = nil
+    pcall(function()
+      h:close()
+    end)
+  end
+end
+
+--- What the open window shows, in the shape of the original viewer's view, or nil.
+--- @return { slug: string, path: string, mode: string }|nil
+function M.current_view()
+  if current and current.handle:is_open() then
+    local p = current.shown.page
+    return { slug = p.slug, path = p.path, mode = "section" }
+  end
+  current = nil
 end
 
 return M
