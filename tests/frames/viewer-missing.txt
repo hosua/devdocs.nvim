@@ -1,0 +1,24 @@
+╭────────────────────────────────────── ✖ no page colours-and-contrast ──────────────────────────────────────╮
+│  ▾ concept   2               │ - level = "plain" | "info" | "warn" | "danger".                             │
+│      keys                    │   - plain: no glyph, default tokens. info: the info token. warn: the warn   │
+│      levels                  │     token and icons.warn. danger: the danger token and icons.danger.        │
+│  ▸ library   1               │ - "ok" stays a level with the ok token. "error" is an alias of "danger".   █│
+│  ▸ function  1               │ - danger = true on a confirm is level = "danger". A different level with   █│
+│                              │   it is refused.                                                           █│
+│                              │ - The glyphs are config: setup({ icons = { warn = "⚠", danger = "✖", info  █│
+│                              │   = "", ok = "" } }). "" draws none.                                       █│
+│                              │ - Colours are theme tokens, never hex. See colours and contrast (colours-  █│
+│                              │   and-contrast.md).                                                        █│
+│                              │ - A danger confirm draws the choices that are not the default as danger.   ▀│
+│                              │ - ui.confirm.yn and ui.confirm.ync take the level in opts.                  │
+│                              │                                                                             │
+│                              │ Examples                                                                    │
+│                              │                                                                             │
+│                              │ require("opentui.ui").confirm({                                             │
+│                              │   title = "Overwrite?",                                                     │
+│                              │   level = "warn",                                                           │
+│                              │   lines = { "report.md exists." },                                          │
+│                              │   choices = { { key = "y", label = "overwrite" }, { key = "n", label =      │
+│                              │ "keep", default = true } },                                                 │
+│                              │ 1/1  colours and contrast  →  colours-and-contrast.md                       │
+╰────── j k move  gg G first, last  ⇥/⇧⇥ link  ⏎ follow  ] next  [ prev  I index  o output  q/Esc quit ──────╯

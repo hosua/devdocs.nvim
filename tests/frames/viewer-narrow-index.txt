@@ -1,0 +1,20 @@
+╭───────────────── opentui local › concept › levels ─────────────────╮
+│  ▾ concept   2                                                     │
+│      keys                                                          │
+│      levels                                                        │
+│  ▸ library   1                                                     │
+│  ▸ function  1                                                     │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+│                                                                    │
+╰──────── j/k move  ⏎ open  / search  l/h open/close  q page ────────╯

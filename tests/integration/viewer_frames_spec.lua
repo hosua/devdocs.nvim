@@ -1,0 +1,125 @@
+--- Frames of the viewer app (opentui/viewer.tsx) on the local fixture doc: the index on the left,
+--- the page on the right, example and output side by side or hidden, links, history, focus.
+--- The binary runs the app standalone, so the pages are handed over in the args.
+local support = require "support"
+support.use_core()
+local frames = require "frames_lib"
+if not frames.core() then
+  return support.skip("viewer frames", "opentui-nvim is not built (make build in opentui.nvim)")
+end
+local config = require "devdocs.config"
+local store = require "devdocs.store"
+local viewer = require "devdocs.ui.app_viewer"
+
+local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
+local SLUG = "opentui~local"
+
+config.resolve {
+  data_dir = tmpdir(),
+  notify = false,
+  sources = { { name = "opentui", path = root .. "/tests/fixtures/localdocs/api" } },
+}
+store.invalidate()
+
+--- The args the window mounts with, plus every page of the doc for the standalone run.
+local function args(path)
+  local a = assert(viewer.args { slug = SLUG, path = path })
+  a.pages = {}
+  for _, e in ipairs(a.doc.entries) do
+    a.pages[e.path] = viewer.page(SLUG, e.path)
+  end
+  return a
+end
+
+local function check(path, steps, size)
+  frames.check_app(viewer.ENTRY, args(path), steps, size)
+end
+
+describe("viewer frames", function()
+  it("a wide window: the index left, the page right, a pair that fits side by side", function()
+    check("levels", { { wait = "idle" }, { key = "G" }, { frame = "viewer-wide" } }, "126x26")
+  end)
+
+  it("a pair that does not fit hides its output; o shows it stacked, o again hides it", function()
+    check("ui.notice", {
+      { wait = "idle" },
+      { frame = "viewer-hidden" },
+      { key = "o" },
+      { wait = "idle" },
+      { frame = "viewer-stacked" },
+    }, "110x24")
+  end)
+
+  it("Tab picks a link, ⏎ follows it, H goes back and L forward", function()
+    check("ui.notice", {
+      { wait = "idle" },
+      { key = "tab" },
+      { frame = "viewer-link" },
+      { key = "return" },
+      { wait = "idle" },
+      { frame = "viewer-followed" },
+      { key = "H" },
+      { wait = "idle" },
+      { frame = "viewer-back" },
+      { key = "L" },
+      { wait = "idle" },
+      { frame = "viewer-forward" },
+    }, "110x24")
+  end)
+
+  it("] and [ walk the entries of the doc", function()
+    check("ui.notice", {
+      { wait = "idle" },
+      { key = "[" },
+      { wait = "idle" },
+      { frame = "viewer-prev" },
+      { key = "]" },
+      { key = "]" },
+      { wait = "idle" },
+      { frame = "viewer-next" },
+    }, "110x24")
+  end)
+
+  it(
+    "I gives the keyboard to the index: j moves there, ⏎ opens a group then an entry, the page has the keys again",
+    function()
+      check("keys", {
+        { wait = "idle" },
+        { key = "I" },
+        { key = "j" },
+        { key = "j" },
+        { frame = "viewer-index" },
+        { key = "return" },
+        { key = "j" },
+        { frame = "viewer-index-open" },
+        { key = "return" },
+        { wait = "idle" },
+        { frame = "viewer-index-page" },
+        { key = "j" },
+        { frame = "viewer-index-scrolled" },
+      }, "110x24")
+    end
+  )
+
+  it("a narrow window shows one pane; I swaps to the index and ⏎ returns to the page", function()
+    check("levels", {
+      { wait = "idle" },
+      { frame = "viewer-narrow" },
+      { key = "I" },
+      { frame = "viewer-narrow-index" },
+      { key = "return" },
+      { wait = "idle" },
+      { frame = "viewer-narrow-opened" },
+    }, "70x20")
+  end)
+
+  it("a link to a page that is not there leaves the page and says so", function()
+    check("levels", {
+      { wait = "idle" },
+      { key = "tab" },
+      { key = "return" },
+      { wait = "idle" },
+      { frame = "viewer-missing" },
+    }, "110x24")
+  end)
+end)

@@ -1,0 +1,265 @@
+// The devdocs viewer as an OpenTUI app (`ui.app`): the doc's index as a Tree on the left, the page
+// on the right (MdView). Lua keeps the docs and answers the handlers below; this file keeps what
+// is on screen: the history, the focus, and the example/output layout (layout.ts).
+//
+//   page { slug, path }  -> Page | { error }       a page to show (also another doc's)
+//   link { slug, path, href } -> { page } | { opened } | { error }   follow a markdown link
+//   next { slug, path, dir }  not used: ]/[ walk `doc.entries` here
+//   yank { slug, path }  Lua picks the code block and copies it
+//   browser { slug, path }  open the page on devdocs.io
+//   buffer { slug, path }   close this window and open the page as a buffer in a split
+//
+// Standalone (`opentui-nvim app opentui/viewer.tsx --args-file=…`) every call rejects, so the
+// frame tests hand the pages over in `args.pages` and links resolve against them.
+import { useKeyboard } from "@opentui/react";
+import { AppWindow, useApp } from "opentui-nvim/app";
+import { keyName } from "opentui-nvim/keys";
+import type { PriorityItem } from "opentui-nvim/legend";
+import { type MdKey, MdView, type MdViewApi } from "opentui-nvim/mdview";
+import { Line } from "opentui-nvim/ui";
+import { Tree } from "opentui-nvim/tree";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { layout } from "./layout.ts";
+import {
+  back,
+  canBack,
+  canForward,
+  type Doc,
+  entryIndex,
+  type Focus,
+  forward,
+  neighbour,
+  type Page,
+  PAGE_KEYS,
+  panes,
+  start,
+  textWidth,
+  visit,
+} from "./viewer_model.ts";
+
+export interface ViewerArgs {
+  doc: Doc;
+  page: Page;
+  /** Standalone only: every page the run may show, by path. */
+  pages?: Record<string, Page>;
+}
+
+type Reply = { page?: Page; opened?: boolean; error?: string };
+
+/** The tree window's legend, with its "quit" given back to the page: `q` and Esc leave the index. */
+const treeLegend = (items: readonly PriorityItem[]): PriorityItem[] =>
+  items.map((i) => (/^(quit|close)$/.test(i.desc) ? { ...i, desc: "page" } : i));
+
+function Viewer({ args }: { args: ViewerArgs }) {
+  const app = useApp();
+  const [doc, setDoc] = useState<Doc>(args.doc);
+  const [trail, setTrail] = useState(() => start(args.page));
+  const [focus, setFocus] = useState<Focus>("page");
+  const [showOutput, setShowOutput] = useState(false);
+  const [pageItems, setPageItems] = useState<PriorityItem[]>([]);
+  const [treeItems, setTreeItems] = useState<PriorityItem[]>([]);
+  const view = useRef<MdViewApi | null>(null);
+  const treeApi = useRef<{ dispatch: (a: unknown) => void } | null>(null);
+  const page = trail.present.page;
+  const trailRef = useRef(trail);
+  trailRef.current = trail;
+
+  const scrollNow = () => view.current?.scrollTop() ?? 0;
+  const problem = (text: string) => app.setTitle(text, { danger: true });
+
+  /** Show a page: the doc's tree follows when it is another doc's. */
+  const show = useCallback((next: Page, scroll: number) => {
+    if (next.doc) setDoc(next.doc);
+    setTrail((t) => visit(t, next, scroll));
+  }, []);
+
+  /** Ask Lua for a page; the fixture pages answer first when there are any. */
+  const go = useCallback(
+    async (slug: string, path: string) => {
+      if (path === trailRef.current.present.page.path) return;
+      const scroll = scrollNow();
+      const fixed = args.pages?.[path];
+      let reply: Reply;
+      if (fixed) reply = { page: fixed };
+      else if (args.pages) reply = { error: `no page ${path}` };
+      else {
+        try {
+          reply = (await app.call("page", { slug, path })) as Reply;
+        } catch (e) {
+          reply = { error: (e as Error).message };
+        }
+      }
+      if (reply.page && !reply.page.error) show(reply.page, scroll);
+      else problem(reply.error ?? reply.page?.error ?? "no such page");
+    },
+    [app, args.pages, show],
+  );
+
+  /** ⏎ on a link. Standalone, relative links resolve against the fixture pages. */
+  const follow = useCallback(
+    async (href: string) => {
+      const scroll = scrollNow();
+      let reply: Reply;
+      try {
+        reply = (await app.call("link", { slug: page.slug, path: page.path, href })) as Reply;
+      } catch (e) {
+        const key = href.replace(/^\.\//, "").replace(/\.md(?=#|$)/, "");
+        const hit = args.pages?.[key];
+        reply = hit ? { page: hit } : { error: args.pages ? `no page ${key}` : (e as Error).message };
+      }
+      if (reply.page && !reply.page.error) show(reply.page, scroll);
+      else if (reply.error) problem(reply.error);
+    },
+    [app, args.pages, page.slug, page.path, show],
+  );
+
+  const ask = useCallback(
+    (handler: string) => {
+      app.call(handler, { slug: page.slug, path: page.path }).catch((e: Error) => problem(e.message));
+    },
+    [app, page.slug, page.path],
+  );
+
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      const i = neighbour(doc.entries, page.path, dir);
+      const e = i === undefined ? undefined : doc.entries[i];
+      if (e) void go(doc.slug, e.path);
+    },
+    [doc, page.path, go],
+  );
+
+  // the float's title is the page's; a problem (danger) title lasts until the next page
+  const appRef = useRef(app);
+  appRef.current = app;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `app` is a new object every render; only a new page retitles
+  useEffect(() => {
+    appRef.current.setTitle(page.title);
+  }, [page.title, page.path]);
+
+  // the index cursor follows the page, also when the index appears (a narrow window shows one pane)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `focus` is the trigger: the index may have just mounted
+  useEffect(() => {
+    const i = entryIndex(doc.entries, page.path);
+    if (i >= 0) treeApi.current?.dispatch({ type: "patch", ops: [{ path: "cursor", value: `e${i}` }] });
+  }, [doc, page.path, focus]);
+
+  // C-w swaps between the index and the page from the index (the page has `I`)
+  useKeyboard((e) => {
+    if (focus === "index" && app.focused && keyName(e) === "C-w") setFocus("page");
+  });
+
+  const laid = (pageW: number) => layout(page.md, { width: textWidth(pageW), showOutput });
+
+  const treeSpec = useMemo(
+    () => ({ kind: "tree" as const, id: "devdocs.index", rows: doc.tree, search: true, has_on_select: true, select_desc: "open" }),
+    [doc],
+  );
+
+  return (
+    <AppWindow legend={focus === "index" ? treeLegend(treeItems) : pageItems}>
+      {(inner) => {
+        const p = panes(inner, focus);
+        const res = laid(p.pageW);
+        const pageKeys: MdKey[] =
+          focus === "index"
+            ? PAGE_KEYS.map((key) => ({ key, desc: "", run: () => {}, hidden: true }))
+            : [
+                { key: "]", desc: "next", run: (a) => ((view.current = a), step(1)), priority: 2 },
+                { key: "[", desc: "prev", run: (a) => ((view.current = a), step(-1)), priority: 2 },
+                { key: "I", desc: "index", run: (a) => ((view.current = a), setFocus("index")), priority: 3 },
+                { key: "C-w", desc: "index", run: () => setFocus("index"), hidden: true },
+                { key: "y", desc: "yank code", run: () => ask("yank"), priority: 4 },
+                { key: "e", desc: "buffer", run: () => ask("buffer"), priority: 5 },
+                ...(page.web
+                  ? [{ key: "o", desc: "browser", run: () => ask("browser"), priority: 4 }]
+                  : res.hidden + res.stacked > 0
+                    ? [
+                        {
+                          key: "o",
+                          desc: showOutput ? "hide output" : "output",
+                          run: (a: MdViewApi) => {
+                            view.current = a;
+                            setShowOutput((v) => !v);
+                          },
+                          priority: 1,
+                        },
+                      ]
+                    : []),
+                { key: "backspace", desc: "back", run: (a) => canBack(trailRef.current) && backTo(a), hidden: true },
+              ];
+        const backTo = (a: MdViewApi) => {
+          view.current = a;
+          const t = back(trailRef.current, a.scrollTop());
+          if (t === trailRef.current) return;
+          if (t.present.page.doc) setDoc(t.present.page.doc);
+          setTrail(t);
+        };
+        const fwdTo = (a: MdViewApi) => {
+          view.current = a;
+          const t = forward(trailRef.current, a.scrollTop());
+          if (t === trailRef.current) return;
+          if (t.present.page.doc) setDoc(t.present.page.doc);
+          setTrail(t);
+        };
+        const tokens = app.theme.tokens;
+        return (
+          <box flexDirection="row" width={inner.w} height={inner.h}>
+            {p.tree && (
+              <box flexDirection="column" width={p.treeW} height={inner.h} flexShrink={0}>
+                <Tree
+                  key={doc.slug}
+                  spec={treeSpec}
+                  size={{ w: p.treeW, h: inner.h }}
+                  active={focus === "index"}
+                  apiRef={treeApi as never}
+                  onLegend={setTreeItems}
+                  onEffect={(e) => {
+                    if (e.type === "quit") return setFocus("page");
+                    if (e.type === "event" && e.event.action === "select" && e.event.row?.startsWith("e")) {
+                      const entry = doc.entries[Number(e.event.row.slice(1))];
+                      if (entry) {
+                        setFocus("page");
+                        void go(doc.slug, entry.path);
+                      }
+                    }
+                  }}
+                />
+              </box>
+            )}
+            {p.tree && p.page && (
+              <box flexDirection="column" width={1} height={inner.h} flexShrink={0}>
+                {Array.from({ length: inner.h }, (_, i) => (
+                  <Line key={i} row={[{ t: "│", fg: tokens.border }]} tc={app.theme.truecolor} />
+                ))}
+              </box>
+            )}
+            {p.page && (
+              <box flexDirection="column" width={p.pageW} height={inner.h} flexShrink={0}>
+                <MdView
+                  key={`${page.slug}/${page.path}`}
+                  content={res.content}
+                  title={page.title}
+                  legend={false}
+                  truecolor={app.theme.truecolor}
+                  header={false}
+                  size={{ w: p.pageW, h: inner.h }}
+                  onQuit={() => app.close("quit")}
+                  onLink={(link, a) => ((view.current = a), void follow(link.href))}
+                  keys={pageKeys}
+                  history={{ canBack: canBack(trail), canForward: canForward(trail), onBack: backTo, onForward: fwdTo }}
+                  initialScroll={trail.present.scroll}
+                  onLegend={setPageItems}
+                />
+              </box>
+            )}
+          </box>
+        );
+      }}
+    </AppWindow>
+  );
+}
+
+export default function main(args: ViewerArgs) {
+  return <Viewer args={args} />;
+}
