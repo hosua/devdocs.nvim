@@ -1,6 +1,6 @@
 // bun test opentui/   (pure: no renderer)
 import { describe, expect, test } from "bun:test";
-import { columns, fences, layout, pairs } from "./layout.ts";
+import { columns, fences, layout, PAIR, pairs, parsePair } from "./layout.ts";
 
 const PAGE = [
   "# t",
@@ -88,3 +88,41 @@ describe("layout", () => {
     expect(layout(md, { width: 80 }).content).toBe(md);
   });
 });
+
+describe("layout with blocks (the core's renderBlock draws the pair, so the example keeps its colours)", () => {
+  test("a pair that fits becomes one block that names the language and where the example ends", () => {
+    const r = layout(PAGE, { width: 30, blocks: true });
+    expect([r.side, r.hidden, r.stacked]).toEqual([1, 1, 0]);
+    expect(r.content).toContain("`````devdocs-pair lua 1\nreturn 1\n1\n`````");
+    expect(r.content).not.toContain(" │ ");
+  });
+
+  test("the pair does not change what hides or stacks", () => {
+    const text = layout(PAGE, { width: 30, showOutput: true });
+    const blocks = layout(PAGE, { width: 30, showOutput: true, blocks: true });
+    expect([blocks.side, blocks.hidden, blocks.stacked]).toEqual([text.side, text.hidden, text.stacked]);
+  });
+
+  test("a block with no language says text; a long info string is cut to its first word", () => {
+    expect(layout("```\nx\n```\n\n```output\ny\n```\n", { width: 80, blocks: true }).content).toContain("`````devdocs-pair text 1");
+    expect(layout("```tsx frame size=40x7\nx\n```\n\n```output\ny\n```\n", { width: 80, blocks: true }).content).toContain("devdocs-pair tsx 1");
+  });
+});
+
+describe("parsePair", () => {
+  test("splits the code of a pair block into the example and the output", () => {
+    expect(parsePair(`${PAIR} lua 2`, "a\nb\nout1\nout2")).toEqual({ lang: "lua", example: ["a", "b"], output: ["out1", "out2"] });
+  });
+
+  test("blank lines inside either part are kept; a final newline is not a line", () => {
+    expect(parsePair(`${PAIR} lua 3`, "a\n\nb\nx\n\ny\n")).toEqual({ lang: "lua", example: ["a", "", "b"], output: ["x", "", "y"] });
+  });
+
+  test("not a pair: another block, or an info string without the count", () => {
+    expect(parsePair("lua", "x")).toBeUndefined();
+    expect(parsePair(PAIR, "x")).toBeUndefined();
+    expect(parsePair(`${PAIR} lua x`, "x")).toBeUndefined();
+    expect(parsePair(undefined, "x")).toBeUndefined();
+  });
+});
+

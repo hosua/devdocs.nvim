@@ -75,6 +75,19 @@ describe("viewer app (core, fake host)", function()
     end)
   end)
 
+  it("tells the app what the core can do (MdView active, renderBlock), from ui.features", function()
+    resolve()
+    with_rig(function(rec)
+      viewer.open { slug = SLUG, path = "ui.notice", mode = "section" }
+      support.ready(rec)
+      local features = require("opentui.ui").features
+      eq(
+        { active = features.mdview_active == true, render_block = features.mdview_render_block == true },
+        mounted(rec).spec.args.core
+      )
+    end)
+  end)
+
   it("page, link and the missing page answer through the call channel", function()
     resolve()
     with_rig(function(rec)
