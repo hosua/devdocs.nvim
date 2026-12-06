@@ -75,6 +75,26 @@ function M.ui()
   return ui, why
 end
 
+--- Does this copy of the core have an optional field (`ui.features.<name>`)?
+--- @param ui table|nil
+--- @param name string
+--- @return boolean
+function M.has(ui, name)
+  return ui ~= nil and (ui.features or {})[name] == true
+end
+
+--- The `search` field of a list or table: the live filter (`/` narrows the rows as you type) when
+--- the core has it, else the jump search (`/`, `n`, `N`).
+--- A table (the manager) takes the filter only on a core that says so with `table_search_filter`:
+--- `ui.table` of the current core accepts a boolean `search` only, although `search_filter` is set.
+--- @param ui table|nil
+--- @param kind "list"|"table"|nil default "list"
+--- @return "filter"|true
+function M.search_mode(ui, kind)
+  local flag = kind == "table" and "table_search_filter" or "search_filter"
+  return M.has(ui, flag) and "filter" or true
+end
+
 --- @return boolean
 function M.available()
   return (M.ui()) ~= nil

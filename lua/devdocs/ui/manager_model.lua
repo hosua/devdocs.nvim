@@ -188,6 +188,13 @@ function M.group(rows, data)
         end
       end
       local name = members[1].data.doc.name or base
+      for _, r in ipairs(members) do
+        -- a version row says which version it is; the parent already has the bare name
+        local v = r.data.doc.version or ""
+        if v ~= "" then
+          r.cells.name = ("%s %s"):format(r.data.doc.name or base, v)
+        end
+      end
       out[#out + 1] = {
         id = M.GROUP_PREFIX .. base,
         cells = {
@@ -202,7 +209,13 @@ function M.group(rows, data)
         kind = best and best.kind,
         expanded = true,
         children = members,
-        data = { group = base, slugs = slugs, status = best and best.data.status, rank = rank, doc = members[1].data.doc },
+        data = {
+          group = base,
+          slugs = slugs,
+          status = best and best.data.status,
+          rank = rank,
+          doc = members[1].data.doc,
+        },
       }
     end
   end
