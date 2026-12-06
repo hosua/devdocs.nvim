@@ -155,6 +155,17 @@ function M.reply(shown, slug, path)
   return { page = page }
 end
 
+--- What the app is told about the core, so it uses the core's own features where they exist: MdView
+--- `active` (a page that has not the keyboard binds no key) and `renderBlock` (an example and its
+--- output side by side, with the example's syntax colours). Without them the app falls back to its
+--- older ways (a table of silenced keys, one plain text block).
+--- @param features table|nil `ui.features` of the core
+--- @return { active: boolean, render_block: boolean }
+function M.core_flags(features)
+  features = features or {}
+  return { active = features.mdview_active == true, render_block = features.mdview_render_block == true }
+end
+
 --- What the window is given at mount.
 --- @param view { slug: string, path: string }
 --- @return table|nil args, string|nil err
@@ -163,7 +174,8 @@ function M.args(view)
   if not page then
     return nil, err
   end
-  return { doc = M.doc(view.slug, view.path), page = page }
+  local ui = core.ui()
+  return { doc = M.doc(view.slug, view.path), page = page, core = M.core_flags(ui and ui.features) }
 end
 
 -- ---------------------------------------------------------------- handlers

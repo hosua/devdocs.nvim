@@ -11,7 +11,7 @@
 //
 // Standalone (`opentui-nvim app opentui/viewer.tsx --args-file=…`) every call rejects, so the
 // frame tests hand the pages over in `args.pages` and links resolve against them.
-import { useKeyboard } from "@opentui/react";
+import { useKeyboard, useRenderer } from "@opentui/react";
 import { AppWindow, useApp } from "opentui-nvim/app";
 import { keyName } from "opentui-nvim/keys";
 import type { PriorityItem } from "opentui-nvim/legend";
@@ -20,6 +20,7 @@ import { Line } from "opentui-nvim/ui";
 import { Tree } from "opentui-nvim/tree";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { layout } from "./layout.ts";
+import { pairRenderer } from "./pair.ts";
 import {
   back,
   canBack,
@@ -42,6 +43,8 @@ export interface ViewerArgs {
   page: Page;
   /** Standalone only: every page the run may show, by path. */
   pages?: Record<string, Page>;
+  /** What the core can do (ui.features): MdView `active`, and `renderBlock`. Missing = an older core. */
+  core?: { active?: boolean; render_block?: boolean };
 }
 
 type Reply = { page?: Page; opened?: boolean; error?: string };
@@ -52,6 +55,7 @@ const treeLegend = (items: readonly PriorityItem[]): PriorityItem[] =>
 
 function Viewer({ args }: { args: ViewerArgs }) {
   const app = useApp();
+  const renderer = useRenderer();
   const [doc, setDoc] = useState<Doc>(args.doc);
   const [trail, setTrail] = useState(() => start(args.page));
   const [focus, setFocus] = useState<Focus>("page");
@@ -149,7 +153,16 @@ function Viewer({ args }: { args: ViewerArgs }) {
     if (focus === "index" && app.focused && keyName(e) === "C-w") setFocus("page");
   });
 
-  const laid = (pageW: number) => layout(page.md, { width: textWidth(pageW), showOutput });
+  const hasActive = args.core?.active === true;
+  const hasBlocks = args.core?.render_block === true;
+  const tokens = app.theme.tokens;
+  const truecolor = app.theme.truecolor;
+  // a side-by-side pair is a block of its own, so the example keeps its syntax colours
+  const renderBlock = useMemo(
+    () => (hasBlocks ? pairRenderer(renderer, { fg: tokens.fg, border: tokens.border }, truecolor) : undefined),
+    [hasBlocks, renderer, tokens.fg, tokens.border, truecolor],
+  );
+  const laid = (pageW: number) => layout(page.md, { width: textWidth(pageW), showOutput, blocks: hasBlocks });
 
   const treeSpec = useMemo(
     () => ({ kind: "tree" as const, id: "devdocs.index", rows: doc.tree, search: true, has_on_select: true, select_desc: "open" }),
@@ -161,8 +174,10 @@ function Viewer({ args }: { args: ViewerArgs }) {
       {(inner) => {
         const p = panes(inner, focus);
         const res = laid(p.pageW);
+        // the page of an index that has the keyboard: the core's `active = false` binds no key; an older core
+        // gets every key it reacts to as a hidden no-op of ours (PAGE_KEYS)
         const pageKeys: MdKey[] =
-          focus === "index"
+          focus === "index" && !hasActive
             ? PAGE_KEYS.map((key) => ({ key, desc: "", run: () => {}, hidden: true }))
             : [
                 { key: "]", desc: "next", run: (a) => ((view.current = a), step(1)), priority: 3 },
@@ -202,7 +217,6 @@ function Viewer({ args }: { args: ViewerArgs }) {
           if (t.present.page.doc) setDoc(t.present.page.doc);
           setTrail(t);
         };
-        const tokens = app.theme.tokens;
         return (
           <box flexDirection="row" width={inner.w} height={inner.h}>
             {p.tree && (
@@ -241,12 +255,14 @@ function Viewer({ args }: { args: ViewerArgs }) {
                   content={res.content}
                   title={page.title}
                   legend={false}
-                  truecolor={app.theme.truecolor}
+                  truecolor={truecolor}
                   header={false}
                   size={{ w: p.pageW, h: inner.h }}
                   onQuit={() => app.close("quit")}
                   onLink={(link, a) => ((view.current = a), void follow(link.href))}
                   keys={pageKeys}
+                  active={hasActive ? focus === "page" : undefined}
+                  renderBlock={renderBlock}
                   history={{ canBack: canBack(trail), canForward: canForward(trail), onBack: backTo, onForward: fwdTo }}
                   initialScroll={trail.present.scroll}
                   onLegend={setPageItems}
