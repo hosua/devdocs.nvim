@@ -70,20 +70,51 @@ local function suggested(bufnr, docs)
   return out
 end
 
---- Rows from the current data, with the marks the window holds carried over.
-local function rows_now()
-  local rows = model.rows(current.data)
-  local marked = {}
-  local norm = current.handle and current.handle.norm
-  for _, id in ipairs((norm and norm.marked) or {}) do
-    marked[id] = true
+--- Options of the rows: version rows (children) when the core's table folds them.
+local function row_opts()
+  return { tree = core.has(core.ui(), "table_tree") }
+end
+
+--- The marks the window holds now.
+local function marks_now()
+  local h = current and current.handle
+  if not h then
+    return {}
   end
+  if type(h.marks) == "function" then
+    local ok, m = pcall(h.marks, h)
+    if ok and type(m) == "table" then
+      return m
+    end
+  end
+  return (h.norm and h.norm.marked) or {}
+end
+
+local function carry_marks(rows, marked)
   for _, r in ipairs(rows) do
     if marked[r.id] then
       r.marked = true
     end
+    if r.children then
+      carry_marks(r.children, marked)
+    end
   end
+end
+
+--- Rows from the current data, with the marks the window holds carried over.
+local function rows_now()
+  local rows = model.rows(current.data, row_opts())
+  local marked = {}
+  for _, id in ipairs(marks_now()) do
+    marked[id] = true
+  end
+  carry_marks(rows, marked)
   return rows
+end
+
+--- The slugs a key acts on (a parent row stands for its versions).
+local function targets(ctx)
+  return model.targets(ctx, current.data, row_opts())
 end
 
 --- Re-read what is installed and running and push it to the window.
@@ -101,6 +132,9 @@ local function refresh()
     current.handle:idle()
   end
 end
+
+--- Redraw from the data now (specs change the data and call this).
+M.refresh = refresh
 
 --- Coalesce the installer's progress events into a redraw every REFRESH_MS.
 local function refresh_soon()
@@ -186,7 +220,7 @@ local function install(slugs, force)
 end
 
 local function act_install(ctx)
-  local parts = model.split(model.targets(ctx), current.data)
+  local parts = model.split(targets(ctx), current.data)
   if #parts.busy > 0 then
     ui_toast({ ("already installing: %s"):format(table.concat(parts.busy, ", ")) }, "info")
   end
@@ -200,7 +234,7 @@ local function act_install(ctx)
 end
 
 local function act_update(ctx)
-  local parts = model.split(model.targets(ctx), current.data)
+  local parts = model.split(targets(ctx), current.data)
   if #parts.installed == 0 then
     ui_toast({ "nothing installed to update; i installs it" }, "info")
     return
@@ -219,7 +253,7 @@ end
 
 --- d: one confirmation that lists every doc, the disk it frees and where, then the deletes.
 local function act_remove(ctx)
-  local parts = model.split(model.targets(ctx), current.data)
+  local parts = model.split(targets(ctx), current.data)
   if #parts.busy > 0 then
     ui_toast({ ("not removed while installing: %s"):format(table.concat(parts.busy, ", ")) }, "warn")
   end
@@ -259,6 +293,26 @@ local function act_remove(ctx)
   }
 end
 
+--- A: install every doc that is not installed yet, after one question naming how many and how much.
+local function act_install_all()
+  local plan = model.install_all_plan(current.data)
+  if #plan.slugs == 0 then
+    ui_toast({ "every listed doc is installed or installing" }, "ok")
+    return
+  end
+  core.ui().confirm {
+    title = "Install all docs",
+    danger = true,
+    lines = vim.split(model.install_all_text(plan), "\n", { plain = true }),
+    choices = { { key = "y", label = "install all" }, { key = "n", label = "cancel", default = true } },
+    on_choice = function(key)
+      if key == "y" and current then
+        install(plan.slugs, false)
+      end
+    end,
+  }
+end
+
 --- a: install the docs this project is missing.
 local function act_project()
   local missing = detect.missing_docs(current.bufnr, current.data.docs)
@@ -280,7 +334,7 @@ local function act_refresh()
 end
 
 local function act_toggle(ctx)
-  local parts = model.split(model.targets(ctx), current.data)
+  local parts = model.split(targets(ctx), current.data)
   if #parts.installed == 0 then
     ui_toast({ "only installed docs can be enabled or disabled" }, "info")
     return
@@ -319,6 +373,8 @@ local function on_action(action, ctx)
     act_update_all()
   elseif action == "remove" then
     act_remove(ctx)
+  elseif action == "install_all" then
+    act_install_all()
   elseif action == "project" then
     act_project()
   elseif action == "refresh" then
@@ -326,7 +382,11 @@ local function on_action(action, ctx)
   elseif action == "toggle" then
     act_toggle(ctx)
   elseif action == "browser" and row then
-    pcall(vim.ui.open, paths.browser_url(row.id, nil))
+    local slug = row.id
+    if row.data and row.data.slugs then
+      slug = row.data.slugs[1]
+    end
+    pcall(vim.ui.open, paths.browser_url(slug, nil))
   end
 end
 
@@ -340,14 +400,24 @@ function M.spec()
     columns = model.COLUMNS,
     rows = current.loading and "loading" or rows_now(),
     multi = true,
-    search = true,
+    search = core.search_mode(core.ui(), "table"),
     select_desc = "open",
     empty = "No docs listed. r fetches the list.",
     keys = keys,
     on_select = function(row)
-      if row then
-        open_index(row.id)
+      if not row then
+        return
       end
+      if row.data and row.data.group then
+        -- a parent opens its newest installed version
+        for _, slug in ipairs(row.data.slugs) do
+          if current.data.installed[slug] then
+            return open_index(slug)
+          end
+        end
+        return
+      end
+      open_index(row.id)
     end,
     on_action = on_action,
     on_close = function()

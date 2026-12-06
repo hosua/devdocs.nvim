@@ -265,14 +265,12 @@ describe("manager_model", function()
       local text = model.install_all_text { slugs = { "a", "b", "c" }, bytes = 2.5e9 }
       ok(text:find("3 docs", 1, true), text)
       ok(text:find("2.5 GB", 1, true), text)
-      eq(
-        "Install 1 doc (12.0 MB)?",
-        model.install_all_text({ slugs = { "a" }, bytes = 12e6 }):match "^[^\n]+"
-      )
+      eq("Install 1 doc (12.0 MB)?", model.install_all_text({ slugs = { "a" }, bytes = 12e6 }):match "^[^\n]+")
     end)
 
     it("nothing to install gives an empty plan", function()
-      local d = data { installed = { ["lua~5.4"] = {}, ["python~3.12"] = {}, ["python~3.9"] = {}, react = {}, bash = {} } }
+      local d =
+        data { installed = { ["lua~5.4"] = {}, ["python~3.12"] = {}, ["python~3.9"] = {}, react = {}, bash = {} } }
       eq({}, model.install_all_plan(d).slugs)
     end)
   end)

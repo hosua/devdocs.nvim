@@ -1,0 +1,14 @@
+╭───────────────────────────────────────────────── DevDocs ──────────────────────────────────────────────────╮
+│    Doc                               Version                Size  Released     State                       │
+│    ▾ Python                          3 versions          11.0 MB               2 installed                 │
+│        Python 3.13                   3.13                 6.0 MB  ≈2023-11-14                              │
+│        Python 3.12                   3.12                 6.0 MB  ≈2023-11-14  installed                   │
+│        Python 3.9                    3.8.9 → 3.9.1        5.0 MB  ≈2023-11-14  update available            │
+│      Lua                             5.4                  1.0 MB  ≈2023-11-14                              │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰──── j/k move  ⏎ open  ␣ mark  / search  s sort  l/h open/close  i install  u update  d remove  q close ────╯

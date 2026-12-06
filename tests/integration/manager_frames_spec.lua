@@ -91,4 +91,51 @@ describe("manager frames", function()
     manifest.cached, store.installed = saved_cached, saved_installed
     frames.check(w, { { wait = "idle" }, { frame = "manager-loading" } }, "110x14")
   end)
+
+  it("a doc with several installed versions folds into a parent; a version is marked on its own", function()
+    local model = require "devdocs.ui.manager_model"
+    local function doc(v, extra)
+      return vim.tbl_extend(
+        "force",
+        { slug = "python~" .. v, name = "Python", version = v, release = v .. ".1", mtime = 1.7e9, db_size = 6e6 },
+        extra or {}
+      )
+    end
+    local data = {
+      docs = {
+        doc "3.13",
+        doc "3.12",
+        doc "3.9",
+        { slug = "lua~5.4", name = "Lua", version = "5.4", release = "5.4.1", mtime = 1.7e9, db_size = 1e6 },
+      },
+      installed = {
+        ["python~3.12"] = { name = "Python", release = "3.12.1", mtime = 1.7e9, db_size = 6e6 },
+        ["python~3.9"] = { name = "Python", release = "3.8.9", mtime = 1.6e9, db_size = 5e6 },
+      },
+      jobs = {},
+      disabled = {},
+      suggested = {},
+      release_dates = {},
+    }
+    local rows = model.rows(data, { tree = true })
+    local w = frames.capture("table", function()
+      require("opentui.ui").table {
+        id = "devdocs.manager",
+        title = "DevDocs",
+        columns = model.COLUMNS,
+        rows = rows,
+        multi = true,
+        search = true,
+        select_desc = "open",
+        keys = model.keys(),
+      }
+    end)
+    frames.check(w, {
+      { wait = "idle" },
+      { frame = "manager-versions" },
+      { key = "j" },
+      { key = " " },
+      { frame = "manager-version-marked" },
+    }, "110x14")
+  end)
 end)

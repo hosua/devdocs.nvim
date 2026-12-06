@@ -15,4 +15,4 @@
 │                                                │                                                 │
 │                                                │                                                 │
 │                                                │                                                 │
-╰─── j/k move  J/K header  ⏎ open  / search  f new query  t text search  p preview  q/Esc close ───╯
+╰─── j/k move  J/K header  ⏎ open  / filter  f new query  t text search  p preview  q/Esc close ───╯
