@@ -28,14 +28,14 @@ M.HELP = {
   {
     header = { "Key", "Action" },
     rows = {
-      { "Enter (<CR>)", "open the entry; on a type, expand / collapse it" },
+      { "⏎ Enter", "open the entry; on a type, expand / collapse it" },
       { "l / h", "expand / collapse; l on an entry opens it, h folds its type" },
       { "Tab", "expand / collapse" },
       { "zR / zM", "expand / collapse every type" },
       { "} / {", "next / previous type" },
       { "/", "filter entries by name (Esc clears, Enter keeps)" },
       { "I", "back to the page you came from" },
-      { "Backspace (<BS>), u", "back" },
+      { "⌫ Backspace, u", "back" },
       { "s", "search inside this doc" },
       { "d", "another installed doc's index" },
       { "o / y", "open on devdocs.io / yank its url" },

@@ -881,7 +881,7 @@ describe("viewer help screen (aligned tables)", function()
   it("highlights the keys and puts every action in one column", function()
     local lines, spans = viewer.help_lines(80)
     local keys = span_texts(lines, spans, "DevDocsKey")
-    for _, k in ipairs { "q, Esc", "Enter (<CR>), double-click", "Backspace (<BS>), u", "Ctrl-f / Ctrl-b", "n / N" } do
+    for _, k in ipairs { "q, Esc", "⏎ Enter, double-click", "⌫ Backspace, u", "Ctrl-f / Ctrl-b", "n / N" } do
       ok(vim.tbl_contains(keys, k), k)
     end
     local col = action_col(lines)
@@ -1290,7 +1290,7 @@ describe("viewer index (glossary view)", function()
     local before = lines()
     press "?"
     eq("DevDocs index keys", lines()[1])
-    ok(row_with "Backspace (<BS>), u", "no BS row")
+    ok(row_with "⌫ Backspace, u", "no BS row")
     ok(row_with "filter entries by name", "no filter row")
     press "<BS>"
     eq("index", mode())
