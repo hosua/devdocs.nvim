@@ -176,9 +176,15 @@ files' mtimes once per session). See :DevDocs detect and :DevDocs resync.
 ==============================================================================
 4. VIEWER KEYS                                                 *devdocs-viewer*
 
-  q <Esc>     close                o   open on devdocs.io
-  y           yank the url         <CR> follow the link under the cursor
-  <BS> u      back                 e   only the examples
+On the OpenTUI core, the viewer opened for a page is an app: the doc's index on
+the left, the page on the right. Its keys: j k gg G ^d ^u move, ⇥ ⇧⇥ ⏎ pick and
+follow a link, ] [ next and previous entry, I the index, y yank a code block,
+o the output (local docs) or devdocs.io, e a split buffer, ⌫ back, q Esc close.
+Split and tab views and the original viewer keep the keys below.
+
+  q Esc     close                o   open on devdocs.io
+  y           yank the url         ⏎ follow the link under the cursor
+  ⌫ u      back                 e   only the examples
   p           paginated / whole    s   search inside this doc
               page
   I           the index of this doc (I again returns)
@@ -188,8 +194,8 @@ files' mtimes once per session). See :DevDocs detect and :DevDocs resync.
 
   On opentui.nvim (a build with app_mdview) the float view of a page is an
   app: the doc's index on the left, the page on the right.
-  j k gg G / n N  move, search      <Tab> <CR>  pick and follow a link
-  <BS> H L        back, forward     ] [         next, previous entry
+  j k gg G / n N  move, search      ⇥ ⏎  pick and follow a link
+  ⌫ H L        back, forward     ] [         next, previous entry
   I (<C-w>)       index / page      o           browser (local page: output)
   y               yank a code block e           the page as a buffer in a split
   Local docs (config `sources`, `detect_local_docs`) put an example and
@@ -202,7 +208,7 @@ files' mtimes once per session). See :DevDocs detect and :DevDocs resync.
   A count moves that many headings; the heading goes to the top of the
   window and the jump is on the jumplist (|''|, |CTRL-O|). In the examples
   view they step between examples. n and N do not repeat a search here:
-  use /<CR> and ?<CR>.
+  use /⏎ and ?⏎.
 
   An entry that points into a page (Python, Lua, Rust, ...) opens
   paginated: one section at a time, starting at the entry. A page is a
@@ -216,7 +222,7 @@ files' mtimes once per session). See :DevDocs detect and :DevDocs resync.
   switches to (`p pages` / `p paginated`). Paginated, n N c C turn to the
   page that holds the next heading, with the cursor on it at the top;
   turning pages is not on the history. `e` and `p` both go on the history,
-  and `<BS>` puts the cursor back where it was in each view.
+  and `⌫` puts the cursor back where it was in each view.
 
 ==============================================================================
 5. INDEX KEYS                                                   *devdocs-index*
@@ -224,42 +230,63 @@ files' mtimes once per session). See :DevDocs detect and :DevDocs resync.
 :DevDocs open [doc] (or I in the viewer) shows the doc's types with their
 entry counts under a "v Lua 5.4.1" header, expandable into entries, like
 devdocs.io's sidebar. I from a page expands the page's type and puts the
-cursor on its entry, marked with a dot; I again (or <BS>) returns.
+cursor on its entry, marked with a dot; I again (or ⌫) returns.
 
-  <CR> l      open the entry; on a type, expand it (<CR> also collapses)
+  ⏎ l      open the entry; on a type, expand it (⏎ also collapses)
   h           collapse (on an entry: fold its type)
-  <Tab>       expand / collapse
+  ⇥       expand / collapse
   zR zM       expand / collapse every type
   } {         next / previous type
-  /           filter entries by name (<Esc> clears, <CR> keeps)
+  /           filter entries by name (Esc clears, ⏎ keeps)
   I           back to the page you came from
-  <BS> u      back
+  ⌫ u      back
   s           search inside this doc
   d           the index of another installed doc
   o y         open on devdocs.io / yank the url of the entry under the cursor
   j k gg G    move
   ?           help
-  q <Esc>     close
+  q Esc     close
 
-An entry opens in the viewer and <BS> (or u) returns to the index as you left it
+An entry opens in the viewer and ⌫ (or u) returns to the index as you left it
 (expansion, filter, cursor). A doc with a single type lists its entries
 directly.
 
 ==============================================================================
 6. MANAGER KEYS                                               *devdocs-manager*
 
-  j k gg G <C-d> <C-u> PgUp PgDn   move        } {    next / previous section
-  <Tab> l h   expand versions      i   install     X   uninstall (asks)
+On the OpenTUI core (opentui.nvim) the manager is one table, one row per doc:
+Doc, Version, Size, Released and State. Without the core, the original list
+answers and its keys are listed further down under "Original manager".
+
+  j k gg G   move              ␣   mark or unmark, then move down
+  /          filter rows       s   sort
+  i          install           u   update
+  d          remove (asks)     U   update every outdated doc
+  a          install the docs  A   install every doc (asks)
+             this project needs
+  e          enable or disable o   the doc's index on devdocs.io
+  r          re-detect and refresh the list
+  ⏎          the doc's index    q   close
+  ⌫          back to the manager (from the index)
+
+i, u and d act on the marked docs when any are marked, else on the row under
+the cursor. On a language row they act on its installed current version (else
+the newest).
+
+Original manager (without the core):
+
+  j k gg G ^d ^u PgUp PgDn   move        } {    next / previous section
+  ⇥ l h   expand versions      i   install     X   uninstall (asks)
   u U         update one / all     e   enable or disable
-  <CR>        the doc's index      o   the index on devdocs.io
-              (<BS> there comes back here)
+  ⏎        the doc's index      o   the index on devdocs.io
+              (⌫ there comes back here)
   /           live filter          s   sort by name / size
   r           refresh the list     A   install every doc (asks)
   m M         mark / clear marks   S :w  apply marks (install + uninstall)
   ?           help                 q   close
 
 One row per language; ▸ expands it into its versions. On a language row, i
-/ e / <CR> / o act on its installed current version (else the newest), u on
+/ e / ⏎ / o act on its installed current version (else the newest), u on
 its outdated versions and X on every installed version the filter shows.
 Columns: Version
 ("(current)" is DevDocs' rolling latest), Size (a language sums its installed
@@ -283,7 +310,7 @@ DevDocs build date used when none is known), Pages, Notes.
               left out when its group is empty) and "Net" = freed - used:
               "+33.3 MB" in DevDocsFreed (green) when space is gained,
               "-X MB" in DevDocsCost (red) when it is consumed, "0 B" when
-              even. The menu also says how many marks the filter hides. y or <CR> applies, n q <Esc>
+              even. The menu also says how many marks the filter hides. y or ⏎ applies, n q Esc
               cancels. Applied marks clear, failed ones stay. :wq and :x
               apply, then close the list (not when the menu is cancelled).
   V v ... X d uninstall the installed docs in the visual selection
@@ -292,7 +319,7 @@ DevDocs build date used when none is known), Pages, Notes.
 
   Marks survive filter changes; the status line shows "N marked" while any
   exist and the list buffer is 'modified', so :q refuses (E37) until they
-  are applied or cleared; q and <Esc> close the list anyway.
+  are applied or cleared; q and Esc close the list anyway.
 
   Marked mode: while any mark is pending the hint line shows
   "S apply 3 marked (2 install, 1 uninstall)  m toggle  M clear ..." and
