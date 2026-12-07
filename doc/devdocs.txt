@@ -8,10 +8,11 @@ CONTENTS                                                     *devdocs-contents*
   3. Setup and options ................... |devdocs-setup|
   4. Viewer keys ......................... |devdocs-viewer|
   5. Index keys .......................... |devdocs-index|
-  6. Manager keys ........................ |devdocs-manager|
-  7. Data on disk ........................ |devdocs-data|
-  8. Highlight groups .................... |devdocs-highlights|
-  9. Health .............................. |devdocs-health|
+  6. Search keys ......................... |devdocs-search|
+  7. Manager keys ........................ |devdocs-manager|
+  8. Data on disk ........................ |devdocs-data|
+  9. Highlight groups .................... |devdocs-highlights|
+  10. Health ............................. |devdocs-health|
 
 ==============================================================================
 1. INTRODUCTION                                          *devdocs-introduction*
@@ -252,7 +253,23 @@ An entry opens in the viewer and ⌫ (or u) returns to the index as you left it
 directly.
 
 ==============================================================================
-6. MANAGER KEYS                                               *devdocs-manager*
+6. SEARCH KEYS                                                 *devdocs-search*
+
+:DevDocs search [query] on the OpenTUI core (opentui.nvim) opens the results
+grouped by doc, with a preview pane for the hit under the cursor. A query
+starting with "@slug " searches one doc.
+
+  ⏎           open the hit in the viewer
+  /           filter the rows (⏎ keeps the filter, Esc clears it)
+  f           new query
+  t           switch between entry names and full-text search
+  o           open the page on devdocs.io
+  y           yank its url
+  s v T       open the hit in a split, a vsplit or a tab
+  q Esc       close
+
+==============================================================================
+7. MANAGER KEYS                                               *devdocs-manager*
 
 On the OpenTUI core (opentui.nvim) the manager is one table, one row per doc:
 Doc, Version, Size, Released and State. Without the core, the original list
@@ -329,7 +346,7 @@ DevDocs build date used when none is known), Pages, Notes.
   and A still work.
 
 ==============================================================================
-7. DATA ON DISK                                                  *devdocs-data*
+8. DATA ON DISK                                                  *devdocs-data*
 
   data_dir/manifest.json          cached docs list
   data_dir/state.json             enabled docs, recent pages (version 1)
@@ -348,7 +365,7 @@ Deleting docs/<slug> equals :DevDocs uninstall. Files whose version is newer
 than the plugin knows are never overwritten.
 
 ==============================================================================
-8. HIGHLIGHT GROUPS                                        *devdocs-highlights*
+9. HIGHLIGHT GROUPS                                        *devdocs-highlights*
 
   DevDocsNormal NormalFloat        DevDocsBorder FloatBorder
   DevDocsTitle FloatTitle          DevDocsFooter Comment
@@ -372,7 +389,7 @@ titles in DevDocsHeader. Override a group like any other: >lua
   vim.api.nvim_set_hl(0, "DevDocsKey", { fg = "#21BFC2" })
 <
 ==============================================================================
-9. HEALTH                                                      *devdocs-health*
+10. HEALTH                                                     *devdocs-health*
 
 :checkhealth devdocs reports the Neovim version, which copy of the plugin is
 loaded, tools, the data directory, installed docs, the docs list age, the
