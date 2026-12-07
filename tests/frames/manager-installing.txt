@@ -11,4 +11,4 @@
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
-╰── j/k move  ⏎ open  ␣ mark  / search  s sort  i install  u update  d remove  a install-project  q close ───╯
+╰── j/k move  ⏎ open  ␣ mark  / filter  s sort  i install  u update  d remove  a install-project  q close ───╯

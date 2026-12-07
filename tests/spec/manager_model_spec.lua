@@ -34,6 +34,14 @@ local function by_id(rows)
 end
 
 describe("manager_model", function()
+  describe("manager keys and range marks", function()
+    it("leaves V, v and the mark keys to the core so a range can be marked", function()
+      for _, k in ipairs(require("devdocs.ui.manager_model").keys()) do
+        ok(k.key ~= "V" and k.key ~= "v" and k.key ~= " ", "the manager binds " .. k.key)
+      end
+    end)
+  end)
+
   it("one row per doc, by name, the newest version first inside a name", function()
     local rows = model.rows(data { suggested = { bash = true } })
     eq(
