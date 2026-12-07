@@ -8,7 +8,9 @@ describe("key notation in help text", function()
       local lines = hints.help(m.HELP, { width = 100 })
       for _, l in ipairs(lines) do
         local text = type(l) == "table" and l[1] or l
-        if tostring(text):match "<[%w%-]+>" then error("key notation: " .. tostring(text)) end
+        if tostring(text):match "<[%w%-]+>" then
+          error("key notation: " .. tostring(text))
+        end
       end
     end)
   end
