@@ -231,6 +231,8 @@ list their entries directly. Keys: `?`.
 `:DevDocs search`, `<leader>df`, and the search window on the OpenTUI core.
 Results are grouped by doc, with a preview pane for the hit under the cursor.
 
+![The search window for greet: hits grouped by doc (Beta 2, Delta 3, Epsilon, Gamma, Zeta, Alpha), with the legend in the bottom border](docs/media/search.png)
+
 - Type a query to start. Start it with `@slug ` (for example `@css grid`) to search one doc.
 - `/` filters the rows as you type. `⏎` keeps the filter, `Esc` clears it.
 - `⏎` opens the hit in the viewer.
@@ -239,6 +241,14 @@ Results are grouped by doc, with a preview pane for the hit under the cursor.
 - `o` opens the page on devdocs.io in the browser. `y` yanks its url.
 - `s`, `v`, `T` open the hit in a split, a vertical split or a tab.
 - `q` or `Esc` closes the window.
+
+After `jj` an entry is selected, and the preview shows its page text:
+
+![The search window after jj: an entry is selected and the preview pane shows its page text](docs/media/search-moved.png)
+
+The search flow: open, `jj`, close.
+
+![The search window in motion: open, move with jj, close](docs/media/search.gif)
 
 Without the core, `ui/search.lua` (telescope) or the quickfix list answers instead.
 Inside the telescope picker: `Ctrl-t` toggles grep and entry-name mode, `⏎` opens
@@ -255,6 +265,8 @@ opens the page in the browser, and `Ctrl-y` yanks its url.
 - **Released**: when that version of the docs was released upstream.
 - **State**: `installed`, `installing 62%`, `update available`, `disabled`, `not installed · suggested` (the project needs it), or an error.
 
+![The manager with six docs, none installed yet, and its key legend in the bottom border](docs/media/manager.png)
+
 Keys:
 
 - `j` `k` move, `gg` `G` go to the first or last row, `/` filters the rows as you type (`⏎` keeps the filter, `Esc` clears it; "N of M" and "No matches" show how many rows match), `s` sorts.
@@ -270,6 +282,26 @@ Keys:
 - `o` opens the doc's index on devdocs.io in the browser.
 - `⏎` opens the doc's index in the viewer. `⌫` there returns to the manager.
 - `q` closes the window.
+
+`A` asks first. The confirm names the docs and the disk they take:
+
+![The manager with the red "Install all docs" confirm over it: Install 6 docs, y install all, n cancel](docs/media/manager-install-all.png)
+
+After `y`, every row reads `installed`:
+
+![The manager after install all: every row shows installed in green](docs/media/manager-installed.png)
+
+`/` opens the filter row at the bottom. The legend changes while it is open:
+
+![The manager with the filter ta: 3 of 6 rows match, and the legend reads type filter, move, keep, cancel](docs/media/manager-filter.png)
+
+`V` starts a range. Moving extends it, and `␣` or `V` marks every row in it:
+
+![The manager with a range marked: three rows show the mark circle, and the legend shows mark range and cancel range](docs/media/manager-range.png)
+
+The same steps in one flow: open, `A` and `y`, `/` filter, `V` range.
+
+![The manager in motion: open, install all with its confirm, the filter, and a range mark](docs/media/manager.gif)
 
 Without the core, `ui/list.lua` answers. It has its own keys (`:w` applies marks,
 `S` shows the apply menu, `X` uninstalls, and so on), listed here:
@@ -321,6 +353,18 @@ types, with their entry counts, and the entries under each type.
 - `⌫` goes back to the window the index was opened from (the manager, or the viewer).
 - `q` closes the window.
 
+`I` in the viewer shows the doc's index, grouped by type (`API (2)`). The second entry is selected and previewed:
+
+![The index of the doc alpha grouped by type, with the second entry selected and its page previewed, and the legend in the bottom border](docs/media/glossary.png)
+
+`/` filters the entries by name. Here `/pars` leaves one entry of two:
+
+![The index with the filter /pars: parse(s) is the only row, shown as 1 of 2, and the legend reads type filter, move, keep, cancel](docs/media/glossary-filter.png)
+
+The index flow: open, `I`, `j`, `/` filter, `⏎`, close.
+
+![The index in motion: open, I, j, filter, enter and close](docs/media/glossary.gif)
+
 ### The viewer on opentui.nvim
 
 With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_mdview`, and its binary) the float view of a page is an app: the doc's index as a tree on the left, the page on the right. Split and tab views, the examples (`:DevDocs example`) and every setup without the core keep the viewer above. `ui.backend = "legacy"` turns it off.
@@ -336,6 +380,10 @@ With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_md
 | `y` | yank a code block (you are asked when the page has several) |
 | `e` | open the page as a buffer in a split |
 | `q`, `Esc` | close |
+
+`:DevDocs open alpha` opens the viewer app: the entry list on the left, the page on the right, and the legend with `e` examples, `s` search doc and `o` browser:
+
+![The viewer app for the doc alpha: the entry list on the left, the page on the right, legend e examples, s search doc, o browser](docs/media/viewer.png)
 
 A window narrower than 80 columns shows one pane at a time; `I` swaps them.
 
