@@ -7,8 +7,6 @@ cursor opens its page in a float, examples come up on their own, every
 installed doc is grepped with ripgrep, and a Mason-like manager installs,
 updates and removes docs.
 
-![Looking up std::cout: the viewer float opens the whole entry, e narrows to the examples, backspace returns, p paginates the page at the cursor](docs/media/lookup-demo.gif)
-
 The data comes from the same files devdocs' own `thor docs:download` uses
 (one tarball per doc from `downloads.devdocs.io`, the docs list from
 `devdocs.io/docs.json`), or from a self-hosted devdocs, or from a local
@@ -19,7 +17,8 @@ mirror built by `:DevDocs mirror`.
 | Dependency | | Without it |
 |---|---|---|
 | Neovim 0.11+ | required | - |
-| [popup.nvim](https://github.com/hosua/popup.nvim) | required | the viewer, manager, help screens and confirm menus do not open (floats, key hints and the yes/no menu come from it) |
+| [opentui.nvim](https://github.com/hosua/opentui.nvim) | optional | the search, manager, index and viewer windows use its OpenTUI core (with `app_mdview` and its binary for the viewer app). Without it, the original windows answer |
+| [popup.nvim](https://github.com/hosua/popup.nvim) | required without opentui.nvim | the original viewer, manager, help screens and confirm menus do not open (floats, key hints and the yes/no menu come from it) |
 | [plenary.nvim](https://github.com/nvim-lua/plenary.nvim) | required | directories for downloads and installs are not created |
 | `curl`, `tar` | required | docs can't be downloaded or extracted |
 | `rg` (ripgrep) | required for search | `:DevDocs search` reports `rg is not installed`; lookups, the viewer and the manager still work |
@@ -40,7 +39,8 @@ mirror built by `:DevDocs mirror`.
 {
   "hosua/devdocs.nvim",
   dependencies = {
-    "hosua/popup.nvim", -- floats, key hints, confirm menus
+    "hosua/opentui.nvim", -- optional: the OpenTUI windows (search, manager, index, viewer)
+    "hosua/popup.nvim", -- floats, key hints, confirm menus of the original windows
     "nvim-lua/plenary.nvim",
     "nvim-telescope/telescope.nvim", -- optional: search and candidate pickers
   },
@@ -149,7 +149,7 @@ One command with subcommands, plus flat aliases for each action.
 |---|---|---|
 | `definition [text]` | `:DevDocsShowDefinition` | page/section for the symbol under the cursor, the visual selection, or `text` |
 | `example [text]` | `:DevDocsShowExample` | only the code examples of that entry |
-| `open [doc] [entry]` | `:DevDocsOpen` | without an entry, the doc's **index**: its types (API, Language, …) with entry counts, expandable into entries, like devdocs.io's sidebar. Without a doc, the current buffer's doc (the version its project uses); with no file open (or one with no docs), the manager, where `<CR>` opens a doc's index. With an entry (`python os.path.join`), that entry. A doc is a slug or name (`python`, `css`, `node~22_lts`) |
+| `open [doc] [entry]` | `:DevDocsOpen` | without an entry, the doc's **index**: its types (API, Language, …) with entry counts, expandable into entries, like devdocs.io's sidebar. Without a doc, the current buffer's doc (the version its project uses); with no file open (or one with no docs), the manager, where `⏎` opens a doc's index. With an entry (`python os.path.join`), that entry. A doc is a slug or name (`python`, `css`, `node~22_lts`) |
 | `search [query]` | `:DevDocsSearch` | grep the buffer's docs, then the newest version of every other enabled doc; `@css …` narrows to one doc (any version: `@python~3.9`) |
 | `list` | `:DevDocsList` | the manager |
 | `install [doc]` | `:DevDocsInstall` | docs for the current buffer (right version), or a named doc. `!` reinstalls |
@@ -183,19 +183,22 @@ map("n", "<leader>da", "<cmd>DevDocs install-all<cr>", { desc = "devdocs install
 map("n", "<leader>dr", "<cmd>DevDocs resync<cr>", { desc = "devdocs re-detect project languages/versions" })
 ```
 
-Inside the **viewer**:
+### The original viewer
+
+Used for the split and tab views, and for every setup without the OpenTUI
+core (`ui.backend = "legacy"`). Keys:
 
 | key | |
 |---|---|
-| `q`, `<Esc>` | close |
+| `q`, `Esc` | close |
 | `o` | open this page on devdocs.io |
 | `y` | yank the devdocs.io url |
-| `<CR>` (Enter), double-click | follow the link under the cursor (links between docs stay in the viewer) |
-| `<BS>` (Backspace), `u` | back (through links, `e` and `p`, to where the cursor was) |
+| `⏎` (Enter), double-click | follow the link under the cursor (links between docs stay in the viewer) |
+| `⌫` (Backspace), `u` | back (through links, `e` and `p`, to where the cursor was) |
 | `e` | only the examples of this entry, or of the page shown after paging (the whole page's examples when it has none) |
 | `p` | toggle between one page at a time (*paginated*) and the whole doc page (*pages*), keeping your place; the footer shows what `p` switches to (`p pages` / `p paginated`) |
 | `s` | search inside this doc |
-| `I` | the index of this doc, with the page's type expanded and the cursor on it; `I` again (or `<BS>`) returns |
+| `I` | the index of this doc, with the page's type expanded and the cursor on it; `I` again (or `⌫`) returns |
 | `?` | help |
 | `n` / `N` | next / previous section: the next heading of any level, put at the top of the window (`3n` moves three) |
 | `c` / `C` | next / previous chapter: the page's top-level headings (those under the title when the title is the only one) |
@@ -209,40 +212,66 @@ section(s) until there are 5 or the doc ends. The title shows `(3/12)`. An
 entry that is a whole page (most C++ and MDN entries) opens whole; `p`
 paginates it at the cursor. In the paginated view `n`/`N`/`c`/`C` turn to the
 page that holds the next heading, with the cursor on it at the top; turning
-pages is not on the history, `p` and `e` are (`<BS>` undoes them). In the
+pages is not on the history, `p` and `e` are (`⌫` undoes them). In the
 examples view they step between examples. `n`/`N` do not repeat a search in
-the viewer: use `/<CR>` and `?<CR>`.
+the viewer: use `/⏎` and `?⏎`.
 
 **Inside the index.** `:DevDocs open` (or `I` in the viewer) lists the doc's
-types with their entry counts, under a `▾ Lua   5.4.1` header. `<CR>`/`l`
-expands a type (`▸` → `▾`) and opens an entry, `h` folds, `<Tab>` toggles,
+types with their entry counts, under a `▾ Lua   5.4.1` header. `⏎`/`l`
+expands a type (`▸` → `▾`) and opens an entry, `h` folds, `⇥` toggles,
 `zR`/`zM` expand/collapse all, `}`/`{` jump between types, and `/` filters
-entries by name (`<Esc>` clears the filter, `<CR>` keeps it). `d` switches to
+entries by name (`Esc` clears the filter, `⏎` keeps it). `d` switches to
 another installed doc's index, `s` searches inside this doc, `o`/`y` open or
 yank the devdocs.io url of the entry under the cursor. An entry opens in the
-viewer; `<BS>` (or `u`) returns to the index as you left it. Docs with a single type
+viewer; `⌫` (or `u`) returns to the index as you left it. Docs with a single type
 list their entries directly. Keys: `?`.
 
-![:DevDocs open on a Lua file: the index of lua~5.4 with its types and entry counts, a type expanded, the next type with }, the filter /insert, table.insert opened in the viewer, I back to the index and I again to the page](docs/media/index.gif)
+### Search
 
-![Looking up assert in the Lua manual: it opens paginated with the page index (180/256) in the title and p pages in the footer, n turns the page twice, c jumps to the next chapter, p shows the whole page (p paginated), p goes back to the paginated view](docs/media/viewer-paging.gif)
+`:DevDocs search`, `<leader>df`, and the search window on the OpenTUI core.
+Results are grouped by doc, with a preview pane for the hit under the cursor.
 
-![The ? help in the viewer: an aligned Key and Action table with a bold header row and the keys spelled out, such as Backspace (<BS>)](docs/media/viewer-help.png)
+- Type a query to start. Start it with `@slug ` (for example `@css grid`) to search one doc.
+- `/` filters the rows as you type. `⏎` keeps the filter, `Esc` clears it.
+- `⏎` opens the hit in the viewer.
+- `f` asks for a new query.
+- `t` switches between entry names (the default) and full-text search. Full-text search shows every page and line (`page:line`) that matches.
+- `o` opens the page on devdocs.io in the browser. `y` yanks its url.
+- `s`, `v`, `T` open the hit in a split, a vertical split or a tab.
+- `q` or `Esc` closes the window.
 
-![The viewer after pressing e: only the examples of the std::cout section](docs/media/viewer-examples.png)
+Without the core, `ui/search.lua` (telescope) or the quickfix list answers instead.
+Inside the telescope picker: `Ctrl-t` toggles grep and entry-name mode, `⏎` opens
+the hit in the viewer, `Ctrl-x` and `Ctrl-v` open it in a split or vsplit, `Ctrl-o`
+opens the page in the browser, and `Ctrl-y` yanks its url.
 
-Inside the **search picker** (telescope): `<C-t>` toggles grep / entry-name
-mode, `<CR>` opens in the viewer, `<C-x>` / `<C-v>` open in a split /
-vsplit, `<C-o>` opens the page in the browser, `<C-y>` yanks
-its url. Start the prompt with `@slug ` to search one doc.
+### Manager
 
-![:DevDocs search push_back grepping the C++ docs, with a preview of the matching page](docs/media/search-picker.png)
+`<leader>dl` and `:DevDocs list`. Each doc is one row, with these columns:
 
-Inside the **manager** each language is listed once, under *Installed* (any
-version installed) or *Available*; `▸` expands it into every version DevDocs
-has. The columns:
+- **Doc**: the name. A language with several versions can be expanded into its version rows.
+- **Version**: the installed version.
+- **Size**: download size.
+- **Released**: when that version of the docs was released upstream.
+- **State**: `installed`, `installing 62%`, `update available`, `disabled`, `not installed · suggested` (the project needs it), or an error.
 
-![The manager: expanding Lua into its versions, filtering to Python, marking 3.14 to install and 3.13 to uninstall, and the apply menu with the disk summary](docs/media/list-demo.gif)
+Keys:
+
+- `j` `k` move, `gg` `G` go to the first or last row, `/` filters, `s` sorts.
+- `␣` marks or unmarks the row under the cursor and moves down.
+- `i` installs. `u` updates. `d` removes. They act on the marked docs when any are marked, otherwise on the row under the cursor.
+- `d` removes. It asks first and names every doc and the disk it frees.
+- `a` installs the docs this project needs.
+- `r` forgets what was detected for the project, detects it again and fetches the docs list again.
+- `U` updates every outdated doc.
+- `A` installs every doc that is not installed yet. It asks first and shows how many docs and how much disk.
+- `e` enables or disables a doc for lookups and search.
+- `o` opens the doc's index on devdocs.io in the browser.
+- `⏎` opens the doc's index in the viewer. `⌫` there returns to the manager.
+- `q` closes the window.
+
+Without the core, `ui/list.lua` answers. It has its own keys (`:w` applies marks,
+`S` shows the apply menu, `X` uninstalls, and so on), listed here:
 
 | column | |
 |---|---|
@@ -254,13 +283,13 @@ has. The columns:
 
 | key | |
 |---|---|
-| `j`/`k`, `↑`/`↓`, `gg`/`G`, `<C-d>`/`<C-u>`, `PgUp`/`PgDn`, wheel | move |
+| `j`/`k`, `↑`/`↓`, `gg`/`G`, `^d`/`^u`, `PgUp`/`PgDn`, wheel | move |
 | `}` / `{` | next / previous section |
-| `<Tab>`, `l`, `h` | expand / collapse a language's versions (`h` on a version folds it) |
+| `⇥`, `l`, `h` | expand / collapse a language's versions (`h` on a version folds it) |
 | `i` | install the version under the cursor; on a language, its installed current version or the newest |
 | `X` | uninstall (asks); on a language, every installed version the filter shows |
 | `m` | mark / unmark the doc under the cursor, installed or not, and move down. On a language: its installed versions the filter shows, or its newest version when none is installed (expand it to mark an older one). A version that is installing can not be marked. Marks survive filter changes; the status line shows `N marked` and the buffer shows as modified (`[+]`) |
-| `:w`, `S` | apply the marks: install every marked doc that is not installed and uninstall every marked one that is. A menu in the middle of the screen lists both groups first: `Install (N)` with the disk the downloads take (`-12.3 MB`, red, `DevDocsCost`) and `Uninstall (N)` with the disk they free (`+45.6 MB`, green, `DevDocsFreed`), then, right-aligned at the bottom in normal text, `Disk used` and `Disk freed` (each left out when its group is empty) and `Net` = freed - used (`+33.3 MB` green when space is gained, `-X MB` red when it is consumed, `0 B` when even); it also says how many marks the filter hides; `y`/`<CR>` applies, `n`/`q`/`<Esc>` cancels. Applied marks clear; marks whose install or uninstall failed stay. `:wq` / `:x` apply and then close the list (a cancelled menu keeps it open). With marks pending, `:q` refuses (E37) like any modified buffer; `q` / `<Esc>` close anyway and drop the marks |
+| `:w`, `S` | apply the marks: install every marked doc that is not installed and uninstall every marked one that is. A menu in the middle of the screen lists both groups first: `Install (N)` with the disk the downloads take (`-12.3 MB`, red, `DevDocsCost`) and `Uninstall (N)` with the disk they free (`+45.6 MB`, green, `DevDocsFreed`), then, right-aligned at the bottom in normal text, `Disk used` and `Disk freed` (each left out when its group is empty) and `Net` = freed - used (`+33.3 MB` green when space is gained, `-X MB` red when it is consumed, `0 B` when even); it also says how many marks the filter hides; `y`/`⏎` applies, `n`/`q`/`Esc` cancels. Applied marks clear; marks whose install or uninstall failed stay. `:wq` / `:x` apply and then close the list (a cancelled menu keeps it open). With marks pending, `:q` refuses (E37) like any modified buffer; `q` / `Esc` close anyway and drop the marks |
 | `V`/`v` … `m` | mark every doc in the visual selection (again: unmark) |
 | `V`/`v` … `X` or `d` | uninstall the installed docs in the visual selection (asks) |
 | `M` | clear every mark |
@@ -268,34 +297,28 @@ has. The columns:
 | `gD` | the same for every language, like `:DevDocs prune` (asks) |
 | `u` / `U` | update it (a language: its outdated versions) / every outdated doc |
 | `e` | enable / disable it for lookups and search |
-| `<CR>`, double-click | open the doc's index in the viewer; `<BS>` there comes back to the manager |
+| `⏎`, double-click | open the doc's index in the viewer; `⌫` there comes back to the manager |
 | `o` | open the doc's index on devdocs.io in the browser instead |
-| `/` | live filter (`<Esc>` clears, `<CR>` keeps) |
+| `/` | live filter (`Esc` clears, `⏎` keeps) |
 | `s` | sort by name / size |
 | `r` | refresh the docs list |
 | `A` | install every doc (asks) |
 | `?` | help |
-| `q`, `<Esc>` | close |
+| `q`, `Esc` | close |
 
-**Marked mode.** While any mark is pending, the hint line under the status
-line switches to `S apply 3 marked (2 install, 1 uninstall)  m toggle  M clear  ⏎ index  o browser  / filter  ? help  q close`, so the bulk apply is always on screen.
-`i`, `X`, `V`…`X`/`d` and `u` do nothing then (they would act on one row
-behind the plan's back) and say `N marked: S applies them (M clears)`;
-apply with `S` / `:w` or clear with `M` to get them back. `D`, `gD`, `U`
-and `A` still work (they ask first).
+### Index
 
-![Marked mode: python~3.14 marked to install and python~3.13 to uninstall, with the apply menu showing disk used, freed and net](docs/media/list-apply.png)
+`<leader>do`, `:DevDocs open`, and `I` in the viewer. It is the doc's index as a tree: its
+types, with their entry counts, and the entries under each type.
 
-The date next to each doc is when that version was **released upstream**
-(e.g. `angular~22` → 2026-06-03, `python~3.12` → 2023-10-02), taken from the
-[endoflife.date API](https://endoflife.date/docs/api/v1/) (`/api/v1/products/<product>`: each
-release cycle's `releaseDate`). Answers are cached per product in
-`data_dir/releases/` for 7 days; the list shows the cache at once and fills in
-the rest in the background. A date marked `≈` is the DevDocs build date
-(`mtime` in docs.json): no upstream release date is known for that doc (CSS,
-HTML, C, ... have no versions upstream), or it could not be fetched (offline:
-the stale cache is used, nothing is reported). Set
-`list = { release_dates = false }` to make no requests and show build dates only.
+- `⏎` opens an entry in the viewer. `⇥` opens or folds a type.
+- `zR` and `zM` expand or collapse every type.
+- `/` filters the entries by name.
+- `e` shows the examples of the entry under the cursor.
+- `s` searches inside this doc.
+- `o` and `y` open or yank the devdocs.io url of the entry under the cursor.
+- `⌫` goes back to the window the index was opened from (the manager, or the viewer).
+- `q` closes the window.
 
 ### The viewer on opentui.nvim
 
@@ -303,15 +326,15 @@ With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_md
 
 | key | |
 |---|---|
-| `j` `k` `gg` `G` `<C-d>` `<C-u>` `/` `n` `N` | move and search in the page |
-| `<Tab>` `<S-Tab>`, `<CR>` | pick a link, follow it (links between docs stay in the window) |
-| `<BS>`, `H` / `L` | back / forward, to where the page was scrolled |
+| `j` `k` `gg` `G` `^d` `^u` `/` `n` `N` | move and search in the page |
+| `⇥` `⇧⇥`, `⏎` | pick a link, follow it (links between docs stay in the window) |
+| `⌫`, `H` / `L` | back / forward, to where the page was scrolled |
 | `]` / `[` | next / previous entry of the doc |
-| `I` (or `<C-w>` inside the index) | give the keyboard to the index tree and back: `<CR>` opens an entry, `/` searches, `q` returns to the page |
+| `I` (or `^w` inside the index) | give the keyboard to the index tree and back: `⏎` opens an entry, `/` searches, `q` returns to the page |
 | `o` | open the page on devdocs.io. On a local page it is the output toggle below |
 | `y` | yank a code block (you are asked when the page has several) |
 | `e` | open the page as a buffer in a split |
-| `q`, `<Esc>` | close |
+| `q`, `Esc` | close |
 
 A window narrower than 80 columns shows one pane at a time; `I` swaps them.
 
@@ -327,6 +350,14 @@ require("devdocs").setup {
 ```
 
 It shows up as `opentui~local` in search, the list and the index; it cannot be installed, updated or removed from devdocs. Relative links between its pages work in the viewer.
+
+`:DevDocs open opentui~local ui.notice` opens the viewer app on that page:
+
+![The viewer app on a local doc: the index tree on the left with ui.notice selected, the page on the right with its legend in the bottom border](docs/media/local-source-viewer.png)
+
+Press `o` to show the output under the example, `⇥` then `⏎` to follow a link, `H` to go back, `I` to move to the index, and `q` `q` to close. The same steps in motion:
+
+![The viewer app on a local doc: o shows the output, a link is followed, H goes back, I moves to the index and q closes](docs/media/local-source-viewer.gif)
 
 Pages of a local doc put an example and its `output` side by side when both fit the window. When they do not, the output is hidden and the legend offers `o output`, which shows it stacked under the example (`o` again hides it). With a recent opentui.nvim (`mdview_render_block`) the pair is one block the viewer draws itself, so the example is coloured like every other code block; an older one gets a plain text block.
 
@@ -382,8 +413,6 @@ classified.
 | a function, type, macro or variable declared in this file (`helper` in `local function helper()`) | the doc page when the docs have an exact entry, else hover, else the popup (`helper is a function (declared on line 3): no documentation.`) |
 | anything else: a library name, a project function or type, a variable in a chain (`string.format`, `helper()`, `t.field`, `vim.api.nvim_create_user_command`), or a name nothing could place | the doc page when the docs have an entry named exactly that (`string.format()`, `print()`), else hover (the matches the docs did find, or `lookup.fallback`, when the hover is empty) |
 
-![Looking up print opens its page in the viewer; on a local variable, a string literal and a comment, :DevDocs definition shows a small popup saying there is nothing to document](docs/media/explain-popup.gif)
-
 What counts as a string, comment or number comes from the first source that
 has an answer: the bundled lua and c parsers or any nvim-treesitter parser
 (code injected into a string, as in `vim.cmd("set number")`, is not treated as
@@ -393,8 +422,6 @@ undeclared or unknown identifiers behave as before, and explicit text or a
 visual selection always looks up the docs. `lookup.explain = false` restores
 the old behaviour: nothing is treated as trivial, and classifying needs a
 client that can hover. The setting only matters while `lookup.smart = true`.
-
-![The popup on a string literal: "Hello, DevDocs" is a string literal: nothing to document.](docs/media/explain-popup.png)
 
 "Exactly that" means the qualified name, or the word itself when it is not
 qualified: `vim.print` does not open lua's `print()`, and `vim.fn.insert`
@@ -685,8 +712,6 @@ installs run, `""` otherwise, for your statusline).
 is loaded, the tools it found, the data directory and its size, installed
 docs, the docs list age, the release dates cache and the install source.
 
-![:checkhealth devdocs with every check passing](docs/media/checkhealth.png)
-
 - **"no docs installed for this buffer"**: `:DevDocs install` fetches the
   right ones; `:DevDocs list` shows what exists. Unknown filetypes need
   `extra_filetypes`.
@@ -700,7 +725,7 @@ docs, the docs list age, the release dates cache and the install source.
 
 | Version | Highlights |
 |---|---|
-| [0.4.0](https://github.com/hosua/devdocs.nvim/releases/tag/v0.4.0) | Doc index (`:DevDocs open`, `I` in the viewer): types and entries like devdocs.io's sidebar, with a live filter; `:DevDocs open` with no file opens the manager, whose `<CR>` opens a doc's index (`<BS>` returns) |
+| [0.4.0](https://github.com/hosua/devdocs.nvim/releases/tag/v0.4.0) | Doc index (`:DevDocs open`, `I` in the viewer): types and entries like devdocs.io's sidebar, with a live filter; `:DevDocs open` with no file opens the manager, whose `⏎` opens a doc's index (`⌫` returns) |
 | [0.3.0](https://github.com/hosua/devdocs.nvim/releases/tag/v0.3.0) | LSP hover for your own names and a "nothing to document" popup for literals and locals; paginated viewer (`p`), `n`/`N`/`c`/`C` section and chapter jumps; help screens as aligned Key/Action tables |
 | [0.2.0](https://github.com/hosua/devdocs.nvim/releases/tag/v0.2.0) | `:DevDocs list` grouped by language with bulk delete/prune; faster scoped lookups; `p` opens at the current section |
 | [0.1.0](https://github.com/hosua/devdocs.nvim/releases/tag/v0.1.0) | First release: installer, converter, viewer, search picker, list manager, mirror, checkhealth |
