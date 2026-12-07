@@ -268,7 +268,7 @@ describe("glossary_render.HELP", function()
 
   it("spells the keys out", function()
     local keys = span_texts(lines, spans, "DevDocsKey")
-    for _, k in ipairs { "Enter (<CR>)", "Tab", "Backspace (<BS>), u", "q, Esc" } do
+    for _, k in ipairs { "⏎ Enter", "Tab", "⌫ Backspace, u", "q, Esc" } do
       ok(vim.tbl_contains(keys, k), k .. " in " .. vim.inspect(keys))
     end
   end)
@@ -276,7 +276,7 @@ describe("glossary_render.HELP", function()
   it("covers every key the index maps", function()
     local text = table.concat(lines, "\n")
     for _, needle in ipairs {
-      "Enter (<CR>)",
+      "⏎ Enter",
       "l / h",
       "Tab",
       "zR",
@@ -284,7 +284,7 @@ describe("glossary_render.HELP", function()
       "} / {",
       "/",
       "I",
-      "Backspace (<BS>)",
+      "⌫ Backspace",
       "s",
       "d",
       "o / y",

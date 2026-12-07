@@ -102,7 +102,7 @@ require("devdocs").setup({opts})
                                                           *devdocs-mirror*
   mirror.dir          nil = data_dir/mirror/devdocs
   mirror.repo, mirror.image, mirror.docker, mirror.git
-                                                          *devdocs-search*
+                                                          *devdocs-search-opts*
   search.rg           "rg"
   search.max_results  200
   search.prioritize_buffer_docs true
