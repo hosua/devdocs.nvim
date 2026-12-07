@@ -257,10 +257,11 @@ opens the page in the browser, and `Ctrl-y` yanks its url.
 
 Keys:
 
-- `j` `k` move, `gg` `G` go to the first or last row, `/` filters, `s` sorts.
+- `j` `k` move, `gg` `G` go to the first or last row, `/` filters the rows as you type (`⏎` keeps the filter, `Esc` clears it; "N of M" and "No matches" show how many rows match), `s` sorts.
 - `␣` marks or unmarks the row under the cursor and moves down.
+- `V` starts a range, moving extends it, and `␣` or `V` marks every row in it (`Esc` cancels). Needs a core with `range_marks`; older cores keep `␣` only.
 - `i` installs. `u` updates. `d` removes. They act on the marked docs when any are marked, otherwise on the row under the cursor.
-- `d` removes. It asks first and names every doc and the disk it frees.
+- `d` removes. It asks first and names every doc (every marked one, when a range is marked) and the disk it frees.
 - `a` installs the docs this project needs.
 - `r` forgets what was detected for the project, detects it again and fetches the docs list again.
 - `U` updates every outdated doc.

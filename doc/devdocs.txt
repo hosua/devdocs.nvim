@@ -260,6 +260,7 @@ answers and its keys are listed further down under "Original manager".
 
   j k gg G   move              ␣   mark or unmark, then move down
   /          filter rows       s   sort
+  V          mark a range      (moving extends it, ␣ or V marks, Esc cancels)
   i          install           u   update
   d          remove (asks)     U   update every outdated doc
   a          install the docs  A   install every doc (asks)

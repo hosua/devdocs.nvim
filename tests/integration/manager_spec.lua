@@ -103,6 +103,7 @@ describe("manager (core, fake host)", function()
       eq("devdocs.manager", wire.id)
       eq("table", wire.kind)
       eq(true, wire.multi)
+      -- `/` narrows the rows as you type, and V marks a range, when this core has them
       eq(
         { "name", "version", "size", "released", "state" },
         vim.tbl_map(function(c)
@@ -411,11 +412,13 @@ describe("manager (core, fake host)", function()
     end)
   end)
 
-  it("/ in the manager is the jump search until the core's table takes the filter", function()
+  it("/ in the manager filters the rows when the core's table can, else it jumps", function()
     with_rig(function(rec)
       manager.open()
       support.ready(rec)
-      eq(core.has(ui, "table_search_filter") and "filter" or true, rec.last("mount").payload.spec.search)
+      local wire = rec.last("mount").payload.spec
+      eq(true, wire.search)
+      eq(core.has(ui, "table_search_filter") and "filter" or nil, wire.search_mode)
     end)
   end)
 
