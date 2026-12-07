@@ -15,9 +15,22 @@ local data = assert(os.getenv "DEVDOCS_DATA", "DEVDOCS_DATA is not set")
 local cdn = dofile(root .. "/tests/fixtures/cdn.lua")
 local function extra(name, slug, version, text)
   return {
-    name = name, slug = slug, type = "lua", version = version, release = version ~= "" and version .. ".0" or "1.0",
-    mtime = 300, db_size = 3072,
-    pages = { index = '<h1 id="top">' .. name .. ' manual</h1><p>' .. text .. '</p><h2 id="greet">greet</h2><p>' .. text .. '</p>' },
+    name = name,
+    slug = slug,
+    type = "lua",
+    version = version,
+    release = version ~= "" and version .. ".0" or "1.0",
+    mtime = 300,
+    db_size = 3072,
+    pages = {
+      index = '<h1 id="top">'
+        .. name
+        .. " manual</h1><p>"
+        .. text
+        .. '</p><h2 id="greet">greet</h2><p>'
+        .. text
+        .. "</p>",
+    },
     entries = { { name = "greet", path = "index#greet", type = "API" } },
   }
 end
