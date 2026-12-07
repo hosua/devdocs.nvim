@@ -14,6 +14,7 @@ vim.opt.runtimepath:prepend(root)
 -- a directory holding both).
 for _, dep in ipairs { "popup.nvim", "plenary.nvim" } do
   local candidates = {
+    dep == "popup.nvim" and os.getenv "POPUP_DIR" or "",
     (os.getenv "DEVDOCS_DEPS" or "") .. "/" .. dep,
     root .. "/../" .. dep,
     vim.fn.expand "~/.local/share/nvim/lazy/" .. dep,
