@@ -34,6 +34,7 @@ describe("startup never asks the backend", function()
       install_as_needed = true,
       list = { release_dates = false },
     }
+    local prev = vim.api.nvim_get_current_buf()
     local buf = vim.api.nvim_create_buf(true, false)
     vim.api.nvim_set_current_buf(buf)
     vim.bo[buf].filetype = "lua"
@@ -41,6 +42,7 @@ describe("startup never asks the backend", function()
     vim.wait(2800, function()
       return false
     end, 20) -- the 500 ms FileType delay and the 2 s sync delay
+    vim.api.nvim_set_current_buf(prev)
     vim.api.nvim_buf_delete(buf, { force = true })
   end
 

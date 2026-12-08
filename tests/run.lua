@@ -74,11 +74,16 @@ known_globals._ = true
 local dir = root .. "/tests/" .. (arg[1] or "spec")
 local specs = vim.fn.globpath(dir, "**/*_spec.lua", false, true)
 table.sort(specs)
--- SPEC=<substring>: run only the spec files whose path contains it
+-- SPEC=<substring>[,<substring>...]: run only the spec files whose path contains one of them
 local only = os.getenv "SPEC"
 if only and only ~= "" then
   specs = vim.tbl_filter(function(f)
-    return f:find(only, 1, true) ~= nil
+    for _, part in ipairs(vim.split(only, ",", { plain = true })) do
+      if f:find(part, 1, true) then
+        return true
+      end
+    end
+    return false
   end, specs)
 end
 for _, spec in ipairs(specs) do
