@@ -120,13 +120,18 @@ local function try_mkdir(dir)
   return nil, true
 end
 
---- Take `name` without waiting.
+--- Take `name` without waiting. `opts.exclusive`: not re-entrant, a name this process already holds is busy
+--- (installs: one writer per slug, whoever in this process asks).
 --- @param name string
+--- @param opts { exclusive?: boolean }|nil
 --- @return table|nil handle, string|nil err  err says who holds it when busy
-function M.try(name)
+function M.try(name, opts)
   local base = locks_dir() .. "/" .. name
   local mine = held[base]
   if mine then
+    if opts and opts.exclusive then
+      return nil, ("locked by this Neovim (pid %d)"):format(uv.os_getpid())
+    end
     mine.count = mine.count + 1
     return { base = base }
   end

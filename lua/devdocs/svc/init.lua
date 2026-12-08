@@ -33,6 +33,7 @@ end
 function M.install()
   local c = M.client()
   require("devdocs.backend").use(c.backend)
+  require("devdocs.svc.install").reattach() -- install events now come from the service too
   return c
 end
 

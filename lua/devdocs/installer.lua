@@ -38,16 +38,22 @@ function M.backoff(attempt)
   return math.min(60, 2 ^ attempt)
 end
 
+--- Listen to the jobs THIS Neovim asked for, wherever they run (in-process or in the shared service):
+--- `fn(event, job)` with event "start"|"progress"|"done"|"error". The client side lives in svc/install.lua.
 --- @param fn fun(event: "start"|"progress"|"done"|"error", job: DevDocsJob)
 function M.on(fn)
-  M.listeners[#M.listeners + 1] = fn
+  require("devdocs.svc.install").on(fn)
 end
 
 --- @param fn function
 function M.off(fn)
-  M.listeners = vim.tbl_filter(function(l)
-    return l ~= fn
-  end, M.listeners)
+  require("devdocs.svc.install").off(fn)
+end
+
+--- The engine's own listeners (the jobs this process runs itself): core.on_event forwards them.
+--- @param fn fun(event: string, job: DevDocsJob)
+function M.engine_on(fn)
+  M.listeners[#M.listeners + 1] = fn
 end
 
 --- A copy of a job that is plain data: no callbacks, no config (functions), no lock handle.
@@ -68,14 +74,6 @@ local function emit(event, job)
       pcall(l, event, snapshot)
     end
   end)
-end
-
-local function notify(job, msg, level)
-  if (job.cfg or config.get()).notify then
-    vim.schedule(function()
-      vim.notify("devdocs: " .. msg, level or vim.log.levels.INFO)
-    end)
-  end
 end
 
 -- ---------------------------------------------------------------- pure planning
@@ -153,15 +151,26 @@ local function finish(job, ok, err)
     for _, cb in ipairs(cbs) do
       pcall(cb, ok, err)
     end
-    if ok then
-      local hook = (job.cfg or config.get()).hooks.on_install
-      if type(hook) == "function" then
-        pcall(hook, job.slug)
-      end
-    end
   end)
   -- keep done/error jobs visible for the UI until the next start of the same slug
   pump()
+end
+
+--- Staging dirs `tmp/<slug>.<pid>` of a worker that died (kill -9 leaves them). Called with the slug's lock
+--- held: nobody else is installing this slug, so every other pid's dir of it is stale.
+local function sweep_tmp(slug)
+  local dir = vim.fs.dirname(paths.tmp_dir(slug))
+  local mine = vim.fs.basename(paths.tmp_dir(slug))
+  local h = vim.uv.fs_scandir(dir)
+  while h do
+    local name = vim.uv.fs_scandir_next(h)
+    if not name then
+      break
+    end
+    if name ~= mine and name:find("^" .. vim.pesc(slug) .. "%.%d+$") then
+      vim.fn.delete(dir .. "/" .. name, "rf")
+    end
+  end
 end
 
 local function cleanup_tmp(tmp)
@@ -235,7 +244,6 @@ local function commit(job, tmp, out, cb)
 end
 
 local function convert(job, tmp, src)
-  local cfg = job.cfg
   set_stage(job, "convert", 0.4)
   local out = tmp .. "/out"
   local script = vim.fn.fnamemodify(debug.getinfo(1, "S").source:gsub("^@", ""), ":p:h:h:h")
@@ -271,18 +279,10 @@ local function convert(job, tmp, src)
           fail(job, tmp, err)
           return
         end
-        if cfg.notify then
-          local meta = store.meta(job.slug)
-          local skipped = meta and meta.skipped and #meta.skipped or 0
-          notify(
-            job,
-            ("installed %s (%d pages%s)"):format(
-              job.slug,
-              meta and meta.page_count or 0,
-              skipped > 0 and (", " .. skipped .. " skipped") or ""
-            )
-          )
-        end
+        -- the toast and the install hook belong to the client that asked (svc/install.lua): the job only
+        -- reports what it did
+        local meta = store.meta(job.slug)
+        job.result = { pages = meta and meta.page_count or 0, skipped = meta and meta.skipped and #meta.skipped or 0 }
         finish(job, true)
       end)
     end)
@@ -361,7 +361,7 @@ local function start(job)
   job.started_at = os.time()
   -- one install of a slug at a time across every Neovim instance: a second
   -- request reports it instead of downloading again
-  local lock, lerr = require("devdocs.lock").try("install." .. job.slug)
+  local lock, lerr = require("devdocs.lock").try("install." .. job.slug, { exclusive = true })
   if not lock then
     emit("start", job)
     finish(job, false, ("already installing %s (%s)"):format(job.slug, lerr))
@@ -375,6 +375,7 @@ local function start(job)
     return
   end
   local tmp = paths.tmp_dir(job.slug)
+  sweep_tmp(job.slug)
   cleanup_tmp(tmp)
   fetch.mkdirp(tmp)
   emit("start", job)
@@ -386,7 +387,9 @@ local function start(job)
 end
 
 pump = function()
-  local max = math.max(1, config.get().install.max_jobs)
+  -- the limit of the job at the head of the queue: it carries the config its requester sent
+  local head = M.jobs[M.queue[1] or ""]
+  local max = math.max(1, ((head and head.cfg) or config.get()).install.max_jobs)
   while M.active < max and #M.queue > 0 do
     local slug = table.remove(M.queue, 1)
     local job = M.jobs[slug]
@@ -405,11 +408,23 @@ function M.is_running(slug)
   return j ~= nil and j.stage ~= "done" and j.stage ~= "error"
 end
 
---- Install (or reinstall) one doc in the background.
+--- Install (or reinstall) one doc in the background, through the shared service when this Neovim uses it
+--- (svc/install.lua). `opts.in_process` forces this process: the startup paths use it, they never connect.
+--- `opts.install` overlays the install settings for this request only (the mirror): nothing shared changes.
+--- @param slug string
+--- @param opts { force?: boolean, doc?: DevDocsDoc, in_process?: boolean, install?: table }|nil
+--- @param cb fun(ok: boolean, err: string|nil)|nil
+function M.install(slug, opts, cb)
+  require("devdocs.svc.install").install(slug, opts, cb)
+end
+
+--- The engine: install (or reinstall) one doc in THIS process. Runs inside the service too. One writer per
+--- slug: a second request joins the running job; another process holding the slug's lock makes it fail with
+--- "already installing".
 --- @param slug string
 --- @param opts { force?: boolean, doc?: DevDocsDoc }|nil
 --- @param cb fun(ok: boolean, err: string|nil)|nil
-function M.install(slug, opts, cb)
+function M.run(slug, opts, cb)
   opts = opts or {}
   cb = cb or function() end
   if not paths.valid_slug(slug) then
@@ -448,7 +463,7 @@ end
 
 --- Install several docs; `cb` runs once with counts when every job settled.
 --- @param slugs string[]
---- @param opts { force?: boolean, docs?: table<string, DevDocsDoc> }|nil
+--- @param opts { force?: boolean, docs?: table<string, DevDocsDoc>, in_process?: boolean, install?: table }|nil
 --- @param cb fun(summary: { ok: integer, failed: integer, errors: table<string, string> })|nil
 function M.install_many(slugs, opts, cb)
   opts = opts or {}
@@ -460,7 +475,12 @@ function M.install_many(slugs, opts, cb)
     return
   end
   for _, slug in ipairs(slugs) do
-    M.install(slug, { force = opts.force, doc = opts.docs and opts.docs[slug] }, function(ok, err)
+    M.install(slug, {
+      force = opts.force,
+      doc = opts.docs and opts.docs[slug],
+      in_process = opts.in_process,
+      install = opts.install,
+    }, function(ok, err)
       if ok then
         summary.ok = summary.ok + 1
       else
@@ -496,7 +516,7 @@ function M.uninstall_async(slug, cb)
   -- belt and braces: only ever delete inside docs_dir()
   assert(vim.startswith(dir, paths.docs_dir() .. "/"))
   -- not while another Neovim installs or updates the same doc
-  local lock, lerr = require("devdocs.lock").try("install." .. slug)
+  local lock, lerr = require("devdocs.lock").try("install." .. slug, { exclusive = true })
   if not lock then
     return cb(false, ("already installing %s (%s)"):format(slug, lerr))
   end
@@ -600,7 +620,20 @@ end
 
 --- @return boolean
 function M.is_busy()
-  return M.active > 0 or #M.queue > 0
+  -- a job waiting out a retry backoff is neither active nor queued, but it is not done
+  return M.active > 0 or #M.queue > 0 or next(M.pending_slugs()) ~= nil
+end
+
+--- Slugs of the jobs that have not ended (queued, running, or waiting for a retry).
+--- @return table<string, true>
+function M.pending_slugs()
+  local out = {}
+  for slug, j in pairs(M.jobs) do
+    if j.stage ~= "done" and j.stage ~= "error" then
+      out[slug] = true
+    end
+  end
+  return out
 end
 
 --- Forget finished jobs (the UI calls this after showing them).
