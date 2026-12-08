@@ -51,6 +51,8 @@ type Reply = { page?: Page; opened?: boolean; error?: string };
 
 /** How long the window is still after a page change before it collects garbage. */
 const GC_AFTER_MS = 400;
+/** Page changes after which the window collects even though keys are still arriving. */
+const GC_EVERY = 5;
 
 /** The tree window's legend, with its "quit" given back to the page: `q` and Esc leave the index. */
 const treeLegend = (items: readonly PriorityItem[]): PriorityItem[] =>
@@ -180,9 +182,16 @@ function Viewer({ args }: { args: ViewerArgs }) {
   // Every page leaves the previous one's blocks and text behind as garbage that the runtime frees late
   // and gives back later still (twenty pages with ] added 100 MB): collect once the window has been
   // still for a moment after a page change, never while keys are still arriving.
+  // Held down, ] never leaves that moment: every GC_EVERY pages it collects anyway.
+  const pagesSinceGc = useRef(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the page change is the trigger
   useEffect(() => {
-    const t = setTimeout(() => Bun.gc(true), GC_AFTER_MS);
+    const collect = () => {
+      pagesSinceGc.current = 0;
+      Bun.gc(true);
+    };
+    if (++pagesSinceGc.current >= GC_EVERY) return collect();
+    const t = setTimeout(collect, GC_AFTER_MS);
     return () => clearTimeout(t);
   }, [page]);
 
