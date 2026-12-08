@@ -265,17 +265,7 @@ end
 --- @param path string
 --- @return DevDocsEntry|nil
 function M.entry_for_path(slug, path)
-  local page = paths.split_fragment(path)
-  local same_page
-  for _, e in ipairs(store.entries(slug)) do
-    if e.path == path then
-      return e
-    end
-    if not same_page and paths.split_fragment(e.path) == page then
-      same_page = e
-    end
-  end
-  return same_page
+  return store.find_entry(slug, path)
 end
 
 return M

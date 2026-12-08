@@ -19,13 +19,13 @@ import { type MdKey, MdView, type MdViewApi } from "opentui-nvim/mdview";
 import { Line } from "opentui-nvim/ui";
 import { Tree } from "opentui-nvim/tree";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { buildDoc, type Doc, type DocWire } from "./doc_index.ts";
 import { type Layout, layout } from "./layout.ts";
 import { pairRenderer } from "./pair.ts";
 import {
   back,
   canBack,
   canForward,
-  type Doc,
   entryIndex,
   type Focus,
   forward,
@@ -39,7 +39,8 @@ import {
 } from "./viewer_model.ts";
 
 export interface ViewerArgs {
-  doc: Doc;
+  /** The doc to index: what to read (the files), or the index itself (frame tests). */
+  doc: DocWire;
   page: Page;
   /** Standalone only: every page the run may show, by path. */
   pages?: Record<string, Page>;
@@ -61,7 +62,7 @@ const treeLegend = (items: readonly PriorityItem[]): PriorityItem[] =>
 function Viewer({ args }: { args: ViewerArgs }) {
   const app = useApp();
   const renderer = useRenderer();
-  const [doc, setDoc] = useState<Doc>(args.doc);
+  const [doc, setDoc] = useState<Doc>(() => buildDoc(args.doc));
   const [trail, setTrail] = useState(() => start(args.page));
   const [focus, setFocus] = useState<Focus>("page");
   const [showOutput, setShowOutput] = useState(false);
@@ -69,6 +70,19 @@ function Viewer({ args }: { args: ViewerArgs }) {
   const [treeItems, setTreeItems] = useState<PriorityItem[]>([]);
   const view = useRef<MdViewApi | null>(null);
   const treeApi = useRef<{ dispatch: (a: unknown) => void } | null>(null);
+  // the lazy groups of the doc whose leaves the tree has (a new doc starts with the open group's)
+  const loaded = useRef<Set<string>>(new Set());
+  const loadedFor = useRef<Doc | null>(null);
+  if (loadedFor.current !== doc) {
+    loadedFor.current = doc;
+    loaded.current = new Set(doc.tree.filter((r) => r.children !== undefined).map((r) => r.id));
+  }
+  /** The `children` patch that gives a lazy group row its leaves. */
+  const childrenOf = (group: string): { path: string; value: unknown } => {
+    loaded.current.add(group);
+    const rows = doc.load?.(group);
+    return { path: "children", value: rows ? { parent: group, rows } : { parent: group, error: "no such group" } };
+  };
   const page = trail.present.page;
   const trailRef = useRef(trail);
   trailRef.current = trail;
@@ -76,11 +90,14 @@ function Viewer({ args }: { args: ViewerArgs }) {
   const scrollNow = () => view.current?.scrollTop() ?? 0;
   const problem = (text: string) => app.setTitle(text, { danger: true });
 
+  /** Follow a page of another doc: its index is read from its files, and the one before is let go. */
+  const adoptDoc = useCallback((wire: DocWire) => setDoc((d) => (d.slug === wire.slug ? d : buildDoc(wire))), []);
+
   /** Show a page: the doc's tree follows when it is another doc's. */
   const show = useCallback((next: Page, scroll: number) => {
-    if (next.doc) setDoc(next.doc);
+    if (next.doc) adoptDoc(next.doc);
     setTrail((t) => visit(t, next, scroll));
-  }, []);
+  }, [adoptDoc]);
 
   /** Ask Lua for a page; the fixture pages answer first when there are any. */
   const go = useCallback(
@@ -132,8 +149,8 @@ function Viewer({ args }: { args: ViewerArgs }) {
   const step = useCallback(
     (dir: 1 | -1) => {
       const i = neighbour(doc.entries, page.path, dir);
-      const e = i === undefined ? undefined : doc.entries[i];
-      if (e) void go(doc.slug, e.path);
+      const next = i === undefined ? undefined : doc.entries.path(i);
+      if (next !== undefined) void go(doc.slug, next);
     },
     [doc, page.path, go],
   );
@@ -150,7 +167,13 @@ function Viewer({ args }: { args: ViewerArgs }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `focus` is the trigger: the index may have just mounted
   useEffect(() => {
     const i = entryIndex(doc.entries, page.path);
-    if (i >= 0) treeApi.current?.dispatch({ type: "patch", ops: [{ path: "cursor", value: `e${i}` }] });
+    if (i < 0 || !treeApi.current) return;
+    // the entry's group may still be a lazy row: its leaves are made first, in the same patch
+    const group = doc.groupOf?.(i);
+    const ops: { path: string; value: unknown }[] = [];
+    if (group && !loaded.current.has(group)) ops.push(childrenOf(group));
+    ops.push({ path: "cursor", value: `e${i}` });
+    treeApi.current.dispatch({ type: "patch", ops });
   }, [doc, page.path, focus]);
 
   // C-w swaps between the index and the page from the index (the page has `I`)
@@ -238,14 +261,14 @@ function Viewer({ args }: { args: ViewerArgs }) {
           view.current = a;
           const t = back(trailRef.current, a.scrollTop());
           if (t === trailRef.current) return;
-          if (t.present.page.doc) setDoc(t.present.page.doc);
+          if (t.present.page.doc) adoptDoc(t.present.page.doc);
           setTrail(t);
         };
         const fwdTo = (a: MdViewApi) => {
           view.current = a;
           const t = forward(trailRef.current, a.scrollTop());
           if (t === trailRef.current) return;
-          if (t.present.page.doc) setDoc(t.present.page.doc);
+          if (t.present.page.doc) adoptDoc(t.present.page.doc);
           setTrail(t);
         };
         return (
@@ -261,11 +284,16 @@ function Viewer({ args }: { args: ViewerArgs }) {
                   onLegend={setTreeItems}
                   onEffect={(e) => {
                     if (e.type === "quit") return setFocus("page");
+                    // ⏎ or l on a group that is not loaded yet: the leaves are made here, from the doc's text
+                    if (e.type === "event" && e.event.action === "expand" && e.event.row) {
+                      treeApi.current?.dispatch({ type: "patch", ops: [childrenOf(e.event.row)] });
+                      return;
+                    }
                     if (e.type === "event" && e.event.action === "select" && e.event.row?.startsWith("e")) {
-                      const entry = doc.entries[Number(e.event.row.slice(1))];
-                      if (entry) {
+                      const i = Number(e.event.row.slice(1));
+                      if (i >= 0 && i < doc.entries.length) {
                         setFocus("page");
-                        void go(doc.slug, entry.path);
+                        void go(doc.slug, doc.entries.path(i));
                       }
                     }
                   }}
