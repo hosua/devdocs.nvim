@@ -387,7 +387,7 @@ With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_md
 
 A window narrower than 80 columns shows one pane at a time; `I` swaps them.
 
-A page longer than `view.max_page_kb` (256 KB) is cut at a line, with a note saying how much is shown; `e` opens all of it in a buffer. Drawing a page costs about 150 bytes of memory per byte, and ansible's module index (2.4 MB) took 600 MB. Going back and forward keeps at most 4 million characters of pages.
+A page longer than `view.max_page_kb` (256 KB) is cut at a line, with a note saying how much is shown; `e` opens all of it in a buffer. The core draws only the part of a page in view, so the cut is no longer a matter of survival; it keeps the biggest pages cheap: the 4.8 MB ansible `info_v2` page peaks at +164 MB over an idle Neovim with 256 KB, +178 MB with 1024 and +243 MB with 0 (whole process tree, 3 runs). Going back and forward keeps at most 4 million characters of pages.
 
 ### Local docs
 
@@ -560,8 +560,8 @@ hover. A visual selection or an explicit
     -- conceallevel=2 in the viewer so markdown reads as text.
     conceal = true,
     -- The OpenTUI viewer draws a page of at most this many KB; a longer one is cut at a line and
-    -- says so (`e` opens all of it in a buffer). Drawing costs about 150 bytes of memory per byte
-    -- of page: ansible's 2.4 MB module index takes 600 MB, 256 KB about 40 MB. 0: no limit.
+    -- says so (`e` opens all of it in a buffer). The 4.8 MB ansible `info_v2` page peaks at +164 MB
+    -- with 256, +178 MB with 1024, +243 MB with 0 (no limit).
     max_page_kb = 256,
   },
 
