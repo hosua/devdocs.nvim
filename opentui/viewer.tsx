@@ -19,13 +19,13 @@ import { type MdKey, MdView, type MdViewApi } from "opentui-nvim/mdview";
 import { Line } from "opentui-nvim/ui";
 import { Tree } from "opentui-nvim/tree";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { buildDoc, type Doc, type DocWire } from "./doc_index.ts";
 import { type Layout, layout } from "./layout.ts";
 import { pairRenderer } from "./pair.ts";
 import {
   back,
   canBack,
   canForward,
-  type Doc,
   entryIndex,
   type Focus,
   forward,
@@ -39,7 +39,8 @@ import {
 } from "./viewer_model.ts";
 
 export interface ViewerArgs {
-  doc: Doc;
+  /** The doc to index: what to read (the files), or the index itself (frame tests). */
+  doc: DocWire;
   page: Page;
   /** Standalone only: every page the run may show, by path. */
   pages?: Record<string, Page>;
@@ -61,7 +62,7 @@ const treeLegend = (items: readonly PriorityItem[]): PriorityItem[] =>
 function Viewer({ args }: { args: ViewerArgs }) {
   const app = useApp();
   const renderer = useRenderer();
-  const [doc, setDoc] = useState<Doc>(args.doc);
+  const [doc, setDoc] = useState<Doc>(() => buildDoc(args.doc));
   const [trail, setTrail] = useState(() => start(args.page));
   const [focus, setFocus] = useState<Focus>("page");
   const [showOutput, setShowOutput] = useState(false);
@@ -76,11 +77,14 @@ function Viewer({ args }: { args: ViewerArgs }) {
   const scrollNow = () => view.current?.scrollTop() ?? 0;
   const problem = (text: string) => app.setTitle(text, { danger: true });
 
+  /** Follow a page of another doc: its index is read from its files, and the one before is let go. */
+  const adoptDoc = useCallback((wire: DocWire) => setDoc((d) => (d.slug === wire.slug ? d : buildDoc(wire))), []);
+
   /** Show a page: the doc's tree follows when it is another doc's. */
   const show = useCallback((next: Page, scroll: number) => {
-    if (next.doc) setDoc(next.doc);
+    if (next.doc) adoptDoc(next.doc);
     setTrail((t) => visit(t, next, scroll));
-  }, []);
+  }, [adoptDoc]);
 
   /** Ask Lua for a page; the fixture pages answer first when there are any. */
   const go = useCallback(
@@ -238,14 +242,14 @@ function Viewer({ args }: { args: ViewerArgs }) {
           view.current = a;
           const t = back(trailRef.current, a.scrollTop());
           if (t === trailRef.current) return;
-          if (t.present.page.doc) setDoc(t.present.page.doc);
+          if (t.present.page.doc) adoptDoc(t.present.page.doc);
           setTrail(t);
         };
         const fwdTo = (a: MdViewApi) => {
           view.current = a;
           const t = forward(trailRef.current, a.scrollTop());
           if (t === trailRef.current) return;
-          if (t.present.page.doc) setDoc(t.present.page.doc);
+          if (t.present.page.doc) adoptDoc(t.present.page.doc);
           setTrail(t);
         };
         return (

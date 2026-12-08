@@ -161,37 +161,62 @@ describe("memory: meta and the index tree", function()
     eq("Type 300", store.meta_full("doc7").types[300].name)
   end)
 
-  it("the glossary of a doc still lists the types of its meta.json", function()
+  local fixtures = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h") .. "/fixtures/doc_index"
+  local function install_fixture(slug)
+    store.write_file(paths.entries_file(slug), assert(store.read_file(fixtures .. "/" .. slug .. "/entries.tsv")))
+    store.write_file(paths.meta_file(slug), assert(store.read_file(fixtures .. "/" .. slug .. "/meta.json")))
+  end
+
+  it("the viewer is told which files hold the index, and reads none of them", function()
     install_fake("typed", { { name = "a", path = "a", type = "Empty" }, { name = "b", path = "b", type = "T" } })
-    store.write_json(
-      paths.meta_file "typed",
-      { slug = "typed", name = "typed", types = { { name = "T" }, { name = "Empty" } } },
-      "meta"
-    )
     store.invalidate()
-    local doc = app_viewer.doc "typed"
-    -- entries are seen Empty first; meta.types puts T first, so the order proves meta.types was read
-    eq(
-      { "T", "Empty" },
-      vim.tbl_map(function(g)
-        return g.label
-      end, doc.tree)
-    )
+    eq({
+      slug = "typed",
+      name = "typed",
+      source = { entries = paths.entries_file "typed", meta = paths.meta_file "typed", open = "b" },
+    }, app_viewer.doc("typed", "b"))
+    eq(0, store.cached_entries())
   end)
 
-  it("the viewer's index is the glossary's tree, built without an entry table per line", function()
+  it("a local source goes over as the text of an entries.tsv, the types in order", function()
+    local lsrc = require "devdocs.local_source"
+    local real = { entries = lsrc.entries, meta = lsrc.meta, is_local = lsrc.is_local }
+    lsrc.is_local = function(slug)
+      return slug == "folder"
+    end
+    lsrc.entries = function(slug)
+      if slug == "folder" then
+        return { { name = "a\tb", path = "p/a", type = "T" }, { name = "c", path = "p/c", type = "" } }
+      end
+      return real.entries(slug)
+    end
+    lsrc.meta = function(slug)
+      if slug == "folder" then
+        return { slug = "folder", name = "Folder", types = { { name = "T" }, { name = "U" } } }
+      end
+      return real.meta(slug)
+    end
+    local ok_call, doc = pcall(app_viewer.doc, "folder", "p/c")
+    lsrc.entries, lsrc.meta, lsrc.is_local = real.entries, real.meta, real.is_local
+    ok(ok_call, tostring(doc))
+    eq({ tsv = "a b\tp/a\tT\nc\tp/c\t", types = { "T", "U" }, open = "p/c" }, doc.source)
+    eq("Folder", doc.name)
+  end)
+
+  -- The viewer's tree is built by the app (opentui/doc_index.ts) from the files above. This is the
+  -- glossary's tree over the same files, the reference that the app's tests compare against:
+  -- tests/fixtures/doc_index/cases.json holds it, and `bun test opentui/` reads the same file.
+  it("cases.json is the glossary's tree over the fixture docs (UPDATE_FIXTURES=1 rewrites it)", function()
     local glossary = require "devdocs.ui.glossary"
-    local index_mod = require "devdocs.index"
-    -- the previous builder: glossary.build over store.entries, kept here as the reference
     local function reference(slug, path)
       local entries = store.entries(slug)
       local tree = glossary.build(slug, store.meta_full(slug), entries)
-      local at = path and index_mod.entry_for_path(slug, path)
-      local flat, wire, i = {}, {}, 0
+      local at = path and index.entry_for_path(slug, path)
+      local paths_in_order, wire, i = {}, {}, 0
       local function leaf(e)
         local id = "e" .. i
         i = i + 1
-        flat[#flat + 1] = { path = e.path, name = e.name }
+        paths_in_order[#paths_in_order + 1] = e.path
         return { id = id, label = e.name }
       end
       for k, g in ipairs(tree.groups) do
@@ -209,58 +234,77 @@ describe("memory: meta and the index tree", function()
           end
         end
       end
-      return { slug = slug, name = (store.meta(slug) or {}).name or slug, tree = wire, entries = flat }
+      return { slug = slug, open = path, tree = wire, paths = paths_in_order }
     end
-    local entries = {
-      { name = "b1", path = "b#x", type = "B" },
-      { name = "none", path = "n", type = "" },
-      { name = "a1", path = "a", type = "A" },
-      { name = "a2", path = "a#frag", type = "A" },
-      { name = "b2", path = "b#y", type = "B" },
-      { name = "c1", path = "c", type = "C" },
-      { name = "n2", path = "n2", type = "" },
-    }
-    install_fake("mixed", entries)
-    store.write_json(paths.meta_file "mixed", {
-      slug = "mixed",
-      name = "Mixed",
-      types = { { name = "A" }, { name = "Unused" }, { name = "Other" }, { name = "B" } },
-    }, "meta")
-    install_fake("single", { { name = "x", path = "x", type = "T" }, { name = "y", path = "y#z", type = "T" } })
+    for _, slug in ipairs { "mixed", "single", "untyped" } do
+      install_fixture(slug)
+    end
     store.invalidate()
+    local cases = {}
     for _, case in ipairs {
       { "mixed", nil },
       { "mixed", "a#frag" },
       { "mixed", "a#other" }, -- no exact entry: the first of page a
       { "mixed", "b#y" },
+      { "mixed", "b" },
       { "mixed", "c" },
       { "mixed", "n2" },
+      { "mixed", "nt" },
       { "mixed", "nowhere" },
       { "single", "y" },
       { "single", nil },
+      { "untyped", "q1" },
+      { "untyped", nil },
     } do
       store.release()
-      local want = reference(case[1], case[2])
-      store.release()
-      eq(want, app_viewer.doc(case[1], case[2]), vim.inspect(case))
+      cases[#cases + 1] = reference(case[1], case[2])
     end
-    -- the scan leaves nothing in the cache
-    store.release()
-    app_viewer.doc "mixed"
-    eq(0, store.cached_entries())
+    local file = fixtures .. "/cases.json"
+    if os.getenv "UPDATE_FIXTURES" == "1" then
+      store.write_file(file, vim.json.encode(cases))
+    end
+    local want = vim.json.decode(assert(store.read_file(file)))
+    eq(vim.json.decode(vim.json.encode(cases)), want, "run with UPDATE_FIXTURES=1 and review the diff")
   end)
 
-  it("release gives back what an index of 50 000 entries took (compiled traces pin the tree)", function()
+  it("entry_for_path finds what the loop over the parsed entries finds, without parsing them", function()
+    install_fixture "mixed"
+    store.invalidate()
+    local function loop(slug, path)
+      local page = paths.split_fragment(path)
+      local same
+      for _, e in ipairs(store.entries(slug)) do
+        if e.path == path then
+          return e
+        end
+        if not same and paths.split_fragment(e.path) == page then
+          same = e
+        end
+      end
+      return same
+    end
+    for _, path in ipairs { "a", "a#frag", "a#nope", "b", "b#y", "b#z", "b#q", "n", "n2", "nt", "nt#x", "no", "", "x" } do
+      store.release()
+      local got = index.entry_for_path("mixed", path)
+      eq(0, store.cached_entries(), "the lookup caches nothing: " .. path)
+      store.release()
+      eq(loop("mixed", path), got, path)
+    end
+    store.release()
+    eq(nil, index.entry_for_path("not-installed", "a"))
+  end)
+
+  it("a page lookup in a 50 000 entry doc keeps no entry tables", function()
     install_fake("huge", numbered(50000, "entry"))
     store.invalidate()
     jit.flush()
     local before = lua_mib()
-    local doc = app_viewer.doc "huge"
-    eq(50000, #doc.entries)
-    doc = nil
-    store.release()
-    local left = lua_mib() - before
-    ok(left < 2, ("%.1f MiB of Lua heap left after the index was dropped and released"):format(left))
+    local entry = index.entry_for_path("huge", "p/entry49999")
+    eq("entry49999", entry.name)
+    eq(0, store.cached_entries())
+    local grown = lua_mib() - before
+    ok(grown < 1, ("%.1f MiB of Lua heap for one lookup"):format(grown))
+    eq("entry1", index.entry_for_path("huge", "p/entry1").name)
   end)
 
   it("keeps no lowercased copy of every name in the tree", function()
@@ -364,6 +408,47 @@ describe("memory: entry search", function()
       local want = rank.lookup({ q }, index.sources(one, { many = 1 }), { limit = 5, min_score = 20 })
       eq(vim.tbl_map(key, want), vim.tbl_map(key, search.entries(q, one, { limit = 5 })), "query " .. q)
     end
+  end)
+
+  it("lookup ranks like rank.lookup over the parsed docs: candidates, tiers, limit, and no tables kept", function()
+    local tiers = { alpha = 1, beta = 2, gamma = 2, delta = 3 }
+    for _, cands in ipairs {
+      { "map" },
+      { "std::map", "map" },
+      { "Array.prototype.map", "prototype.map", "map" },
+      { "os.path.join()", "join" },
+      { "readfile" },
+      { "abcdefgh" },
+      { "()" },
+      { "", "map" },
+      { "nothing-like-this" },
+    } do
+      for _, limit in ipairs { 3, 25 } do
+        store.release()
+        local want = rank.lookup(cands, index.sources(docs, tiers), { limit = limit })
+        store.release()
+        local got = search.lookup(cands, docs, tiers, { limit = limit })
+        eq(0, store.cached_entries(), "nothing parsed: " .. table.concat(cands, ","))
+        eq(vim.tbl_map(key, want), vim.tbl_map(key, got), table.concat(cands, ",") .. " limit " .. limit)
+        eq(
+          vim.tbl_map(function(h)
+            return h.candidate
+          end, want),
+          vim.tbl_map(function(h)
+            return h.candidate
+          end, got)
+        )
+      end
+    end
+    eq({}, search.lookup({ "map" }, { "not-installed" }, nil, {}))
+  end)
+
+  it("lookup falls back to the parsed docs without ripgrep", function()
+    local saved = config.get().search.rg
+    config.get().search.rg = "no-such-ripgrep-binary"
+    local got = search.lookup({ "map" }, docs, nil, { limit = 5 })
+    config.get().search.rg = saved
+    eq(5, #got)
   end)
 
   it("keeps no entries afterwards", function()
