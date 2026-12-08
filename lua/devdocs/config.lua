@@ -135,9 +135,18 @@ M.defaults = {
   },
 
   notify = true,
+
+  -- One devdocs service shared by every Neovim, used while a devdocs window is open.
+  -- mode "always": the shared service (the in-process backend is only the fallback when it cannot
+  -- start); "never": always in-process. idle_ms: how long the service lives after the last window closed.
+  service = {
+    mode = "always",
+    idle_ms = 30000,
+  },
 }
 
 local resolved
+local scoped_cfg
 
 --- Collect "a.b.c" paths present in `user` but absent from `defaults`, so a
 --- typo in the user's opts is reported instead of silently ignored. Tables
@@ -188,6 +197,10 @@ local function validate(cfg)
     vim.validate(("sources[%d].path"):format(i), type(src) == "table" and src.path, "string")
   end
   vim.validate("detect_local_docs", cfg.detect_local_docs, "boolean")
+  vim.validate("service.mode", cfg.service.mode, function(v)
+    return v == "always" or v == "never"
+  end, '"always" or "never"')
+  vim.validate("service.idle_ms", cfg.service.idle_ms, "number")
   vim.validate("ui.backend", cfg.ui.backend, function(v)
     return v == "auto" or v == "core" or v == "legacy"
   end, "'auto', 'core' or 'legacy'")
@@ -212,7 +225,59 @@ end
 
 --- @return DevDocsConfig
 function M.get()
-  return resolved or M.resolve()
+  return scoped_cfg or resolved or M.resolve()
+end
+
+--- The part of the config that changes what a request returns, as plain data (no functions): what a
+--- client sends with every request so a shared service answers with THIS Neovim's settings.
+--- @return table wire { sources, max_page_kb, search = { rg, max_results }, install = {...} }
+function M.wire()
+  local c = M.get()
+  return {
+    sources = vim.deepcopy(c.sources),
+    detect_local_docs = c.detect_local_docs,
+    max_page_kb = c.view.max_page_kb,
+    search = { rg = c.search.rg, max_results = c.search.max_results },
+    install = vim.deepcopy(c.install),
+  }
+end
+
+--- Run `fn` with `wire` (from another client's M.wire()) laid over the config, for the synchronous part of
+--- `fn` only: code that continues later (a job, a timer) must capture what it needs before it yields (the
+--- installer keeps `job.cfg`). `wire` nil: just run `fn`.
+--- @generic T
+--- @param wire table|nil
+--- @param fn fun(): T
+--- @return T
+function M.scoped(wire, fn)
+  if not wire then
+    return fn()
+  end
+  local base = M.get()
+  local merged = vim.tbl_extend("force", {}, base)
+  if wire.sources ~= nil then
+    merged.sources = wire.sources
+  end
+  if wire.detect_local_docs ~= nil then
+    merged.detect_local_docs = wire.detect_local_docs
+  end
+  if wire.max_page_kb ~= nil then
+    merged.view = vim.tbl_extend("force", base.view, { max_page_kb = wire.max_page_kb })
+  end
+  if wire.search then
+    merged.search = vim.tbl_extend("force", base.search, wire.search)
+  end
+  if wire.install then
+    merged.install = vim.tbl_extend("force", base.install, wire.install)
+  end
+  local prev = scoped_cfg
+  scoped_cfg = merged
+  local ok, res = pcall(fn)
+  scoped_cfg = prev
+  if not ok then
+    error(res, 0)
+  end
+  return res
 end
 
 return M

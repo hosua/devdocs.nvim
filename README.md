@@ -622,6 +622,14 @@ hover. A visual selection or an explicit
   },
 
   notify = true,
+
+  -- One devdocs service shared by every Neovim, used while a devdocs window is open.
+  -- mode "always": the shared service (the in-process backend is only the fallback when it cannot
+  -- start); "never": always in-process. idle_ms: how long the service lives after the last window closed.
+  service = {
+    mode = "always",
+    idle_ms = 30000,
+  },
 }
 ```
 

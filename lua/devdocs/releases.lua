@@ -122,6 +122,7 @@ M.PRODUCTS = {
 
 local attempted = {} -- product (or INDEX) -> true once requested this session
 local memo = {} -- cache file -> record, so a list redraw does not re-read disk
+local stamps = {} -- cache file -> store.stamp when memo[file] was read
 
 --- Why the last fetch failed (for :checkhealth); fetch errors are never notified.
 --- @type string|nil
@@ -129,7 +130,7 @@ M.last_error = nil
 
 --- Forget the session state (tests).
 function M._reset()
-  attempted, memo, M.last_error = {}, {}, nil
+  attempted, memo, stamps, M.last_error = {}, {}, {}, nil
 end
 
 -- ---------------------------------------------------------------- pure helpers
@@ -322,13 +323,16 @@ end
 
 local function load(name)
   local file = cache_file(name)
-  if memo[file] == nil then
+  local stamp = store.stamp(file)
+  -- re-read when the file changed under us (another Neovim, the service, a worker): mtime + size
+  if memo[file] == nil or stamps[file] ~= stamp then
     local rec = store.read_json(file)
     if type(rec) == "table" and rec.version == M.VERSION and type(rec.fetched_at) == "number" then
       memo[file] = rec
     else
       memo[file] = false
     end
+    stamps[file] = stamp
   end
   return memo[file] or nil
 end
@@ -360,6 +364,7 @@ local function write(name, rec)
   local ok, err = store.write_file(cache_file(name), vim.json.encode(rec))
   if ok then
     memo[cache_file(name)] = rec
+    stamps[cache_file(name)] = store.stamp(cache_file(name))
   else
     M.last_error = ("could not cache %s: %s"):format(name, tostring(err))
   end
@@ -428,11 +433,16 @@ end
 --- MAX_JOBS at a time. With `list.release_dates = false` it answers `{}` once.
 --- @param docs DevDocsDoc[]
 --- @param cb fun(map: table<string, DevDocsReleaseDate>)
---- @param opts { now?: integer }|nil
+--- `opts.settled(map)`, when given, runs exactly once when nothing more is being fetched (also when
+--- nothing was fetched): the single answer a request/response caller wants.
+--- @param opts { now?: integer, settled?: fun(map: table<string, DevDocsReleaseDate>) }|nil
 function M.dates_for(docs, cb, opts)
   opts = opts or {}
   if not config.get().list.release_dates then
     cb {}
+    if opts.settled then
+      opts.settled {}
+    end
     return
   end
   docs = docs or {}
@@ -484,9 +494,16 @@ function M.dates_for(docs, cb, opts)
         done_one()
       end)
     end
-    if active == 0 and #queue == 0 and changed then
-      changed = false
-      cb(M.cached_dates(docs))
+    if active == 0 and #queue == 0 then
+      if changed then
+        changed = false
+        cb(M.cached_dates(docs))
+      end
+      if opts.settled then
+        local settled = opts.settled
+        opts.settled = nil
+        settled(M.cached_dates(docs))
+      end
     end
   end
 
