@@ -64,8 +64,18 @@ describe("viewer frames", function()
     ok(not legend:find("C-w", 1, true) and not legend:find("backspace", 1, true), legend)
   end)
 
+  -- The first G of a freshly mounted page can land short (97%, not 100%): the virtualised MdView has not
+  -- measured the bottom yet, and one run in three drew that frame, on the base too. A second G once the
+  -- window is idle always reaches the end (30 of 30 runs, with and without the core's MdView features).
   it("a wide window: the index left, the page right, a pair that fits side by side", function()
-    check("levels", { { wait = "idle" }, { key = "G" }, { frame = "viewer-wide" } }, "126x26")
+    check("levels", {
+      { wait = "idle" },
+      { key = "G" },
+      { wait = "idle" },
+      { key = "G" },
+      { wait = "idle" },
+      { frame = "viewer-wide" },
+    }, "126x26")
   end)
 
   it("a pair that does not fit hides its output; o shows it stacked, o again hides it", function()
@@ -158,7 +168,14 @@ describe("viewer frames", function()
   end)
 
   it("an older core (no MdView active, no renderBlock) draws the same frames", function()
-    check("levels", { { wait = "idle" }, { key = "G" }, { frame = "viewer-wide" } }, "126x26", {})
+    check("levels", {
+      { wait = "idle" },
+      { key = "G" },
+      { wait = "idle" },
+      { key = "G" },
+      { wait = "idle" },
+      { frame = "viewer-wide" },
+    }, "126x26", {})
     check("keys", {
       { wait = "idle" },
       { key = "I" },
