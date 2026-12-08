@@ -1,5 +1,40 @@
 # Decisions
 
+## 2026-12-08: async core and backend (feat/svc-core, package S1 of the shared service)
+
+Context: one devdocs service for every Neovim needs an API that never blocks the thread that serves other
+clients. The UI still runs on OpenTUI in this change; nothing in `lua/devdocs/ui/` moved.
+
+- **`devdocs.backend` is the front, `devdocs.core` the implementation.** Every request is
+  `backend.request(method, args, cfg, opts, cb)` with `cb(err, res)` called later, once. `backend.local` calls core in
+  this process; results go through msgpack (`backend.normalize`) so the shapes are the ones a service sends. The
+  method table is in the header of `backend.lua`.
+- **Blocking names stay, as wrappers.** `search.entries/lookup`, `installer.disk_usage/uninstall`, `lock.wait/with`
+  and `store.update_state` keep working for the UI; they wait through `devdocs.sync`, the only module allowed to
+  block, and only on lines ending `-- client-only`. A lint spec follows `require`s from core and fails on any
+  `:wait(`, `vim.wait`, `uv.sleep`, `lock.wait` or window call; a run-time spec traps them while every method runs.
+- **Locks: try once.** `lock.try_with` and `store.update_state_try` answer `busy`; `store.update_state_async`
+  retries on a timer. The installer's state writes use it.
+- **Chunks yield with `vim.defer_fn(fn, 0)`, not `vim.schedule`.** A self-rescheduling `vim.schedule` chain is drained
+  from one queue without a libuv poll: a 5 ms timer saw an 85 ms gap across 47 two-millisecond slices; with a 0 ms
+  timer between slices it is 7 ms. This holds for any service work.
+- **`anchors.idx`** (page -> byte range in anchors.json) is built lazily by a worker for files over 1 MiB; until it
+  exists a worker slices the page. No migration of installed docs. A page written as `[]` (no anchors) is not listed.
+- **Caches are stamped.** `meta.json`, `state.json`, the docs list, the releases cache and the installed list carry
+  the file's mtime (ns) and size and are re-read when it differs: a write by another Neovim or the service shows at
+  the next call. Local sources (config `sources`) are never cached in the installed list or meta: they belong to the
+  caller's config.
+- **Per-request config.** `config.wire()` (sources, max_page_kb, search.rg/max_results, install.*) is sent with every
+  request and laid over the config for its synchronous part (`config.scoped`); jobs keep `job.cfg`.
+- **Startup stays local.** `setup()`'s delayed `sync()` and the FileType check read disk and install in this process
+  through `installer`, as before; a spec fails if they ask the backend. New config: `service.mode` ("always" |
+  "never"), `service.idle_ms` (30000); S2 uses them.
+- **Presence** (`devdocs.presence`): flock files in a directory the caller names. Kept because the service needs to know
+  when the last window closed; not a policy: the `auto` mode for a lone nvim is not the default.
+- **Known limit.** `page` for a fragment in a page over 1 MiB cuts a window from the anchor, so fence state at the start
+  is assumed "outside"; pages up to 1 MiB are cut exactly like `index.section`. Docs from `sources` rank through
+  `rank.lookup` over tables, unchunked.
+
 ## 2026-12-08: memory, round 3 (perf/memory-3)
 
 Context: after round 2 the viewer over five docsets still kept +39 to +57 MiB after close and grew 3.4 to 9 MiB
