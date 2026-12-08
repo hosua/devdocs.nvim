@@ -162,6 +162,7 @@ One command with subcommands, plus flat aliases for each action.
 | `detect` | | what this buffer resolved to: project root, language and how it was found, the doc version and where that came from |
 | `resync` | | forget what was detected for this buffer's project (and tool versions) and detect again. `!` forgets every project |
 | `recent` | | pages viewed recently |
+| `service [status\|start\|stop\|restart]` | | the shared service (one per data dir and plugin build, shared by every Neovim): `status` shows which are running and the mode this Neovim uses; `stop!` (or `stop all`) also stops other builds'. It starts by itself while a devdocs window is open and exits `service.idle_ms` after the last client said goodbye; when it cannot start (no safe runtime directory, a stuck process) devdocs answers in-process and warns once |
 | `mirror [--force] [--scrape]` | `:DevDocsForceCloneAndScrape` (= `--force`) | clone freeCodeCamp/devdocs, pull every doc through its container, install-all from that tree |
 
 Completion covers subcommands and doc slugs.
