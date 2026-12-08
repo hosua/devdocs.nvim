@@ -153,13 +153,34 @@ end
 --- @param timeout_ms integer|nil
 --- @return table|nil handle, string|nil err
 function M.wait(name, timeout_ms)
-  local deadline = uv.hrtime() + (timeout_ms or 5000) * 1e6
-  while true do
-    local handle, err = M.try(name)
-    if handle or uv.hrtime() >= deadline then
-      return handle, err
-    end
-    uv.sleep(5)
+  return require("devdocs.sync").lock_wait(name, timeout_ms) -- client-only
+end
+
+--- Take the flock of an arbitrary file without waiting (a presence file, a service lock). Not
+--- re-entrant: a second try of the same path from this process is busy, like another process's.
+--- @param path string
+--- @return table|nil handle { fd }, boolean|nil busy, string|nil err
+function M.try_file(path)
+  if not flock then
+    return nil, false, "flock is not available"
+  end
+  local fd, err = uv.fs_open(path, "a", 384)
+  if not fd then
+    return nil, false, err
+  end
+  local ok, busy = flock(fd)
+  if not ok then
+    uv.fs_close(fd)
+    return nil, busy
+  end
+  return { fd = fd, path = path }
+end
+
+--- @param handle table|nil from try_file()
+function M.release_file(handle)
+  if handle and handle.fd then
+    uv.fs_close(handle.fd)
+    handle.fd = nil
   end
 end
 
@@ -190,6 +211,24 @@ end
 --- @return boolean ok, T|string result_or_err
 function M.with(name, fn, timeout_ms)
   local handle, err = M.wait(name, timeout_ms)
+  if not handle then
+    return false, err
+  end
+  local ok, res = pcall(fn)
+  M.release(handle)
+  if not ok then
+    error(res, 0)
+  end
+  return true, res
+end
+
+--- Run `fn` holding `name`, trying ONCE: busy answers `false, err` at once. What the service uses.
+--- @generic T
+--- @param name string
+--- @param fn fun(): T
+--- @return boolean ok, T|string result_or_err
+function M.try_with(name, fn)
+  local handle, err = M.try(name)
   if not handle then
     return false, err
   end

@@ -50,9 +50,19 @@ function M.off(fn)
   end, M.listeners)
 end
 
+--- A copy of a job that is plain data: no callbacks, no config (functions), no lock handle.
+local function snapshot_of(job)
+  local out = {}
+  for k, v in pairs(job) do
+    if k ~= "callbacks" and k ~= "cfg" and k ~= "lock" then
+      out[k] = vim.deepcopy(v)
+    end
+  end
+  return out
+end
+
 local function emit(event, job)
-  local snapshot = vim.deepcopy(job)
-  snapshot.callbacks = nil
+  local snapshot = snapshot_of(job)
   vim.schedule(function()
     for _, l in ipairs(M.listeners) do
       pcall(l, event, snapshot)
@@ -60,8 +70,8 @@ local function emit(event, job)
   end)
 end
 
-local function notify(msg, level)
-  if config.get().notify then
+local function notify(job, msg, level)
+  if (job.cfg or config.get()).notify then
     vim.schedule(function()
       vim.notify("devdocs: " .. msg, level or vim.log.levels.INFO)
     end)
@@ -144,7 +154,7 @@ local function finish(job, ok, err)
       pcall(cb, ok, err)
     end
     if ok then
-      local hook = config.get().hooks.on_install
+      local hook = (job.cfg or config.get()).hooks.on_install
       if type(hook) == "function" then
         pcall(hook, job.slug)
       end
@@ -192,14 +202,17 @@ local function set_stage(job, stage, progress)
   emit("progress", job)
 end
 
---- Move the converted tree into docs/<slug>, replacing any previous install.
-local function commit(job, tmp, out)
+--- Move the converted tree into docs/<slug>, replacing any previous install, then mark it enabled.
+--- The state update waits for its lock on a timer (store.update_state_async), not by sleeping.
+--- `cb(ok, err)` once the doc is in place and the state is written.
+local function commit(job, tmp, out, cb)
   local dest = paths.doc_dir(job.slug)
   local old = tmp .. "/old"
   if vim.uv.fs_stat(dest) then
     local ok, err = vim.uv.fs_rename(dest, old)
     if not ok then
-      return false, ("could not replace the old install: %s"):format(err)
+      cb(false, ("could not replace the old install: %s"):format(err))
+      return
     end
   end
   fetch.mkdirp(paths.docs_dir())
@@ -208,19 +221,21 @@ local function commit(job, tmp, out)
     if vim.uv.fs_stat(old) then
       vim.uv.fs_rename(old, dest)
     end
-    return false, ("could not move the doc into place: %s"):format(err)
+    cb(false, ("could not move the doc into place: %s"):format(err))
+    return
   end
   cleanup_tmp(tmp)
   store.invalidate(job.slug)
-  store.update_state(function(st)
+  store.update_state_async(function(st)
     st.enabled[job.slug] = true
     return st
+  end, function()
+    cb(true)
   end)
-  return true
 end
 
 local function convert(job, tmp, src)
-  local cfg = config.get()
+  local cfg = job.cfg
   set_stage(job, "convert", 0.4)
   local out = tmp .. "/out"
   local script = vim.fn.fnamemodify(debug.getinfo(1, "S").source:gsub("^@", ""), ":p:h:h:h")
@@ -251,29 +266,31 @@ local function convert(job, tmp, src)
         return
       end
       set_stage(job, "convert", 0.97)
-      local ok, err = commit(job, tmp, out)
-      if not ok then
-        fail(job, tmp, err)
-        return
-      end
-      if cfg.notify then
-        local meta = store.meta(job.slug)
-        local skipped = meta and meta.skipped and #meta.skipped or 0
-        notify(
-          ("installed %s (%d pages%s)"):format(
-            job.slug,
-            meta and meta.page_count or 0,
-            skipped > 0 and (", " .. skipped .. " skipped") or ""
+      commit(job, tmp, out, function(ok, err)
+        if not ok then
+          fail(job, tmp, err)
+          return
+        end
+        if cfg.notify then
+          local meta = store.meta(job.slug)
+          local skipped = meta and meta.skipped and #meta.skipped or 0
+          notify(
+            job,
+            ("installed %s (%d pages%s)"):format(
+              job.slug,
+              meta and meta.page_count or 0,
+              skipped > 0 and (", " .. skipped .. " skipped") or ""
+            )
           )
-        )
-      end
-      finish(job, true)
+        end
+        finish(job, true)
+      end)
     end)
   end)
 end
 
 local function download_tarball(job, tmp)
-  local cfg = config.get()
+  local cfg = job.cfg
   local archive = tmp .. "/doc.tar.gz"
   local src = tmp .. "/src"
   set_stage(job, "download", 0.05)
@@ -307,7 +324,7 @@ local function download_tarball(job, tmp)
 end
 
 local function download_json(job, tmp)
-  local cfg = config.get()
+  local cfg = job.cfg
   local src = tmp .. "/src"
   set_stage(job, "download", 0.05)
   local files = { "index.json", "db.json" }
@@ -361,7 +378,7 @@ local function start(job)
   cleanup_tmp(tmp)
   fetch.mkdirp(tmp)
   emit("start", job)
-  if config.get().install.source == "json" then
+  if job.cfg.install.source == "json" then
     download_json(job, tmp)
   else
     download_tarball(job, tmp)
@@ -420,6 +437,9 @@ function M.install(slug, opts, cb)
     force = opts.force,
     started_at = os.time(),
     callbacks = { cb },
+    -- the config this job runs with, taken NOW: a later stage runs on a timer or a process exit, outside
+    -- whatever per-request config (config.scoped) was active when it was asked for
+    cfg = config.get(),
   }
   M.queue[#M.queue + 1] = slug
   emit("progress", M.jobs[slug])
@@ -455,42 +475,53 @@ function M.install_many(slugs, opts, cb)
   end
 end
 
---- Remove an installed doc. Refuses while a job for it runs.
+--- Remove an installed doc. Refuses while a job for it runs. The state update waits on a timer.
+--- `cb(ok, err)`.
 --- @param slug string
---- @return boolean ok, string|nil err
-function M.uninstall(slug)
+--- @param cb fun(ok: boolean, err: string|nil)
+function M.uninstall_async(slug, cb)
   if not paths.valid_slug(slug) then
-    return false, ("invalid doc slug %q"):format(tostring(slug))
+    return cb(false, ("invalid doc slug %q"):format(tostring(slug)))
   end
   if store.is_local(slug) then
-    return false, "a local source (config `sources`): remove it from the config, devdocs never deletes its folder"
+    return cb(false, "a local source (config `sources`): remove it from the config, devdocs never deletes its folder")
   end
   if M.is_running(slug) then
-    return false, "an install of this doc is in progress"
+    return cb(false, "an install of this doc is in progress")
   end
   local dir = paths.doc_dir(slug)
   if not vim.uv.fs_stat(dir) then
-    return false, "not installed"
+    return cb(false, "not installed")
   end
   -- belt and braces: only ever delete inside docs_dir()
   assert(vim.startswith(dir, paths.docs_dir() .. "/"))
   -- not while another Neovim installs or updates the same doc
   local lock, lerr = require("devdocs.lock").try("install." .. slug)
   if not lock then
-    return false, ("already installing %s (%s)"):format(slug, lerr)
+    return cb(false, ("already installing %s (%s)"):format(slug, lerr))
   end
   local deleted = vim.fn.delete(dir, "rf")
   require("devdocs.lock").release(lock)
   if deleted ~= 0 then
-    return false, "could not delete " .. dir
+    return cb(false, "could not delete " .. dir)
   end
   store.invalidate(slug)
-  store.update_state(function(st)
+  store.update_state_async(function(st)
     st.enabled[slug] = nil
     return st
+  end, function()
+    M.jobs[slug] = nil
+    cb(true)
   end)
-  M.jobs[slug] = nil
-  return true
+end
+
+--- Remove an installed doc (waits for the answer).
+--- @param slug string
+--- @return boolean ok, string|nil err
+function M.uninstall(slug)
+  return require("devdocs.sync").await(function(done) -- client-only
+    M.uninstall_async(slug, done)
+  end)
 end
 
 --- Uninstall several docs, carrying on past failures.
@@ -509,11 +540,11 @@ function M.uninstall_many(slugs)
   return n, errors
 end
 
---- Bytes on disk used by installed docs (`du -sk`), nil when none of them
---- exist or du fails. For the "how much does this free" line of a confirm.
+--- Bytes on disk used by installed docs (`du -skc`), nil when none of them exist or du fails. For the
+--- "how much does this free" line of a confirm. `cb(bytes|nil)` once du finished, without blocking.
 --- @param slugs string[]
---- @return integer|nil
-function M.disk_usage(slugs)
+--- @param cb fun(bytes: integer|nil)
+function M.disk_usage_async(slugs, cb)
   local dirs = {}
   for _, slug in ipairs(slugs) do
     if paths.valid_slug(slug) and vim.uv.fs_stat(paths.doc_dir(slug)) then
@@ -521,18 +552,37 @@ function M.disk_usage(slugs)
     end
   end
   if #dirs == 0 then
-    return nil
+    vim.schedule(function()
+      cb(nil)
+    end)
+    return
   end
   local cmd = { "du", "-skc" }
   vim.list_extend(cmd, dirs)
-  local ok, res = pcall(function()
-    return vim.system(cmd, { text = true }):wait()
+  local ok = pcall(vim.system, cmd, { text = true }, function(res)
+    vim.schedule(function()
+      if res.code ~= 0 then
+        cb(nil)
+        return
+      end
+      local kb = (res.stdout or ""):match "(%d+)%s+total%s*$"
+      cb(kb and tonumber(kb) * 1024 or nil)
+    end)
   end)
-  if not ok or res.code ~= 0 then
-    return nil
+  if not ok then
+    vim.schedule(function()
+      cb(nil)
+    end)
   end
-  local kb = (res.stdout or ""):match "(%d+)%s+total%s*$"
-  return kb and tonumber(kb) * 1024 or nil
+end
+
+--- disk_usage_async, waiting for the answer.
+--- @param slugs string[]
+--- @return integer|nil
+function M.disk_usage(slugs)
+  return require("devdocs.sync").await(function(done) -- client-only
+    M.disk_usage_async(slugs, done)
+  end)
 end
 
 --- Snapshot of every job (queued, running, and the last done/error ones).
@@ -540,9 +590,7 @@ end
 function M.status()
   local out = {}
   for _, j in pairs(M.jobs) do
-    local s = vim.deepcopy(j)
-    s.callbacks = nil
-    out[#out + 1] = s
+    out[#out + 1] = snapshot_of(j)
   end
   table.sort(out, function(a, b)
     return a.slug < b.slug

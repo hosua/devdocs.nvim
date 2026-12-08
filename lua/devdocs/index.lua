@@ -35,6 +35,13 @@ function M.page(slug, path)
   if not content then
     return nil, ("page %s of %s is not on disk (reinstall the doc)"):format(path, slug)
   end
+  return M.split_page(content)
+end
+
+--- A page's text as lines (no trailing empty line).
+--- @param content string
+--- @return string[]
+function M.split_page(content)
   local lines = vim.split(content, "\n", { plain = true })
   if lines[#lines] == "" then
     lines[#lines] = nil
@@ -55,29 +62,13 @@ local function is_term(line)
   return line:match "^%s*%*%*.+%*%*%s*$" ~= nil
 end
 
---- The slice of a page an entry points at.
---- With a fragment: from the anchor line to the next heading of the same or a
---- higher level (or, when the anchor is a definition term, to the next term
---- at the same indent or any heading). Without: the whole page. Lines in
---- fenced code are never boundaries.
---- @param slug string
---- @param path string "library/os.path#os.path.join"
---- @return string[]|nil lines, integer|nil start 1-based line in the page, string|nil err
-function M.section(slug, path)
-  local page, frag = paths.split_fragment(path)
-  local lines, err = M.page(slug, page)
-  if not lines then
-    return nil, nil, err
-  end
-  if not frag or frag == "" then
-    return lines, 1
-  end
-  local anchors = store.page_anchors(slug, page)
-  local start = anchors[frag]
-  if not start or not lines[start] then
-    -- unknown fragment: whole page, but say where we would have gone
-    return lines, 1
-  end
+--- The slice of `lines` that starts at the anchor line `start`: to the next heading of the same or a
+--- higher level (or, when the anchor is a definition term, to the next term at the same indent or any
+--- heading); lines in fenced code are never boundaries. Pure: M.section and the async core share it.
+--- @param lines string[]
+--- @param start integer 1-based anchor line
+--- @return string[] slice
+function M.cut_section(lines, start)
   local code = headings.fenced(lines)
   local function level_at(i)
     return code[i] and 0 or heading_level(lines[i])
@@ -117,7 +108,33 @@ function M.section(slug, path)
   while stop > start and lines[stop]:match "^%s*$" do
     stop = stop - 1
   end
-  return vim.list_slice(lines, start, stop), start
+  return vim.list_slice(lines, start, stop)
+end
+
+--- The slice of a page an entry points at.
+--- With a fragment: from the anchor line to the next heading of the same or a
+--- higher level (or, when the anchor is a definition term, to the next term
+--- at the same indent or any heading). Without: the whole page. Lines in
+--- fenced code are never boundaries.
+--- @param slug string
+--- @param path string "library/os.path#os.path.join"
+--- @return string[]|nil lines, integer|nil start 1-based line in the page, string|nil err
+function M.section(slug, path)
+  local page, frag = paths.split_fragment(path)
+  local lines, err = M.page(slug, page)
+  if not lines then
+    return nil, nil, err
+  end
+  if not frag or frag == "" then
+    return lines, 1
+  end
+  local anchors = store.page_anchors(slug, page)
+  local start = anchors[frag]
+  if not start or not lines[start] then
+    -- unknown fragment: whole page, but say where we would have gone
+    return lines, 1
+  end
+  return M.cut_section(lines, start), start
 end
 
 --- The anchor line of a path's fragment: nil without a fragment, for an

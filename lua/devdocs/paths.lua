@@ -68,6 +68,11 @@ function M.anchors_file(slug)
   return M.doc_dir(slug) .. "/anchors.json"
 end
 
+--- anchors.idx: page -> byte range in anchors.json (anchors_idx.lua), built lazily next to it.
+function M.anchors_idx_file(slug)
+  return M.doc_dir(slug) .. "/anchors.idx"
+end
+
 function M.pages_dir(slug)
   -- a local source (local_source.lua) reads its pages where they are
   local dir = require("devdocs.local_source").pages_dir(slug)
