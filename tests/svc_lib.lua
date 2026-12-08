@@ -31,7 +31,8 @@ end
 --- @param extra DevDocsSvcClientOpts|nil
 --- @return table
 function M.client(env, extra)
-  local c = client.new(vim.tbl_extend("force", { data_dir = env.data, rundir = env.rundir, idle_ms = 30000 }, extra or {}))
+  local c =
+    client.new(vim.tbl_extend("force", { data_dir = env.data, rundir = env.rundir, idle_ms = 30000 }, extra or {}))
   env.clients[#env.clients + 1] = c
   return c
 end
