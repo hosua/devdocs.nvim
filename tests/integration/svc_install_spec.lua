@@ -119,8 +119,8 @@ describe("svc install: one writer, outliving the client", function()
         "the install reached its extract stage"
       )
       c:close() -- the client quits mid-install
-      -- longer than idle_ms plus its poll: a service that ignored the job would be gone by now
-      vim.wait(1800, function()
+      -- idle_ms (1 s) plus its poll and the dying window (0.2 s) is well inside this: a service that ignored the job would be gone by now
+      vim.wait(3200, function()
         return not lib.alive(pid)
       end, 20)
       ok(lib.alive(pid), "the service is still running the install")
