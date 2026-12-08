@@ -11,14 +11,15 @@ local M = {}
 
 M.MAGIC = "devdocs-anchors-idx 1"
 
---- Index of the `}` that closes the object opened at `open`, string-aware; nil when the text ends first.
+--- Index of the `}` (or `]`) that closes the object (or array) opened at `open`, string-aware; nil when the
+--- text ends first.
 --- @param raw string
 --- @param open integer
 --- @return integer|nil
 local function object_end(raw, open)
   local depth, i = 0, open
   while true do
-    local c = raw:find('["{}]', i)
+    local c = raw:find('["{}%[%]]', i)
     if not c then
       return nil
     end
@@ -38,7 +39,7 @@ local function object_end(raw, open)
         end
       end
       i = j
-    elseif b == 123 then
+    elseif b == 123 or b == 91 then
       depth = depth + 1
       i = c + 1
     else
@@ -87,14 +88,18 @@ function M.build(raw, size, mtime)
       break -- "}" (end of pages) or anything unexpected
     end
     local kend = string_end(raw, pos)
-    if not kend or raw:byte(kend) ~= 58 or raw:byte(kend + 1) ~= 123 then
+    local open_byte = kend and raw:byte(kend) == 58 and raw:byte(kend + 1)
+    if open_byte ~= 123 and open_byte ~= 91 then
       break
     end
     local vend = object_end(raw, kend + 1)
     if not vend then
       break
     end
-    out[#out + 1] = ("%s\t%d\t%d"):format(raw:sub(pos, kend - 1), kend, vend - kend) -- 0-based offset of "{"
+    -- a page without anchors is written as `[]` (an empty Lua table): it has no object to list
+    if open_byte == 123 then
+      out[#out + 1] = ("%s\t%d\t%d"):format(raw:sub(pos, kend - 1), kend, vend - kend) -- 0-based offset of "{"
+    end
     pos = vend + 1
   end
   return table.concat(out, "\n") .. "\n"

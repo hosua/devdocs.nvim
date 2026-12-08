@@ -6,6 +6,8 @@ local core = require "devdocs.core"
 
 local M = { name = "local" }
 
+local pending = {} -- id -> reply, for requests whose handler has not started yet
+
 --- @param method string
 --- @param args table|nil
 --- @param cfg table|nil
@@ -33,7 +35,12 @@ function M.request(method, args, cfg, opts, cb)
   end
   -- the request itself starts on the next loop turn: `request` never calls back, and never runs a
   -- handler while the caller is still in the middle of what it was doing
+  pending[id] = reply
   vim.schedule(function()
+    if not pending[id] then
+      return -- cancelled before it started
+    end
+    pending[id] = nil
     local ok, e = pcall(core.dispatch, method, args, cfg, reply, id)
     if not ok then
       reply(core.err("internal", tostring(e)))
@@ -45,6 +52,12 @@ end
 --- @param id integer
 --- @return boolean
 function M.cancel(id)
+  local before = pending[id]
+  if before then
+    pending[id] = nil
+    before(core.err("cancelled", "cancelled"))
+    return true
+  end
   return core.cancel(id)
 end
 
