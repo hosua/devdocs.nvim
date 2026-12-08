@@ -171,9 +171,87 @@ describe("memory: meta and the index tree", function()
     store.invalidate()
     local doc = app_viewer.doc "typed"
     -- entries are seen Empty first; meta.types puts T first, so the order proves meta.types was read
-    eq({ "T", "Empty" }, vim.tbl_map(function(g)
-      return g.label
-    end, doc.tree))
+    eq(
+      { "T", "Empty" },
+      vim.tbl_map(function(g)
+        return g.label
+      end, doc.tree)
+    )
+  end)
+
+  it("the viewer's index is the glossary's tree, built without an entry table per line", function()
+    local glossary = require "devdocs.ui.glossary"
+    local index_mod = require "devdocs.index"
+    -- the previous builder: glossary.build over store.entries, kept here as the reference
+    local function reference(slug, path)
+      local entries = store.entries(slug)
+      local tree = glossary.build(slug, store.meta_full(slug), entries)
+      local at = path and index_mod.entry_for_path(slug, path)
+      local flat, wire, i = {}, {}, 0
+      local function leaf(e)
+        local id = "e" .. i
+        i = i + 1
+        flat[#flat + 1] = { path = e.path, name = e.name }
+        return { id = id, label = e.name }
+      end
+      for k, g in ipairs(tree.groups) do
+        if #g.entries > 0 then
+          local leaves, has = {}, false
+          for _, e in ipairs(g.entries) do
+            leaves[#leaves + 1] = leaf(e)
+            has = has or e == at
+          end
+          if tree.flat then
+            vim.list_extend(wire, leaves)
+          else
+            wire[#wire + 1] =
+              { id = "g" .. k, label = g.name, hint = tostring(#g.entries), children = leaves, expanded = has or nil }
+          end
+        end
+      end
+      return { slug = slug, name = (store.meta(slug) or {}).name or slug, tree = wire, entries = flat }
+    end
+    local entries = {
+      { name = "b1", path = "b#x", type = "B" },
+      { name = "none", path = "n", type = "" },
+      { name = "a1", path = "a", type = "A" },
+      { name = "a2", path = "a#frag", type = "A" },
+      { name = "b2", path = "b#y", type = "B" },
+      { name = "c1", path = "c", type = "C" },
+      { name = "n2", path = "n2", type = "" },
+    }
+    install_fake("mixed", entries)
+    store.write_json(
+      paths.meta_file "mixed",
+      {
+        slug = "mixed",
+        name = "Mixed",
+        types = { { name = "A" }, { name = "Unused" }, { name = "Other" }, { name = "B" } },
+      },
+      "meta"
+    )
+    install_fake("single", { { name = "x", path = "x", type = "T" }, { name = "y", path = "y#z", type = "T" } })
+    store.invalidate()
+    for _, case in ipairs {
+      { "mixed", nil },
+      { "mixed", "a#frag" },
+      { "mixed", "a#other" }, -- no exact entry: the first of page a
+      { "mixed", "b#y" },
+      { "mixed", "c" },
+      { "mixed", "n2" },
+      { "mixed", "nowhere" },
+      { "single", "y" },
+      { "single", nil },
+    } do
+      store.release()
+      local want = reference(case[1], case[2])
+      store.release()
+      eq(want, app_viewer.doc(case[1], case[2]), vim.inspect(case))
+    end
+    -- the scan leaves nothing in the cache
+    store.release()
+    app_viewer.doc "mixed"
+    eq(0, store.cached_entries())
   end)
 
   it("release gives back what an index of 50 000 entries took (compiled traces pin the tree)", function()
@@ -191,8 +269,11 @@ describe("memory: meta and the index tree", function()
 
   it("keeps no lowercased copy of every name in the tree", function()
     local glossary = require "devdocs.ui.glossary"
-    local tree =
-      glossary.build("x", {}, { { name = "Foo", path = "f", type = "T" }, { name = "Bar", path = "b", type = "T" } })
+    local tree = glossary.build(
+      "x",
+      {},
+      { { name = "Foo", path = "f", type = "T" }, { name = "Bar", path = "b", type = "T" } }
+    )
     eq(nil, tree.groups[1].lower)
     local rows = glossary.rows(tree, glossary.new { filter = "fo" })
     eq(nil, tree.groups[1].lower, "a filter does not write into the tree")

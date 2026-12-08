@@ -378,6 +378,33 @@ function M.entries(slug)
   return out
 end
 
+--- Call `fn(name, path, type)` for every entry of a doc in file order, without building an entry table
+--- per line and without caching: the one-shot readers (the viewer's index) take 3 strings a line
+--- instead of a table of them kept alive in the cache (openjdk: 50k entries, 17 MB live, 56 MB allocated
+--- by the old path over the window's life).
+--- @param slug string
+--- @param fn fun(name: string, path: string, type: string)
+function M.scan_entries(slug, fn)
+  local cached = cache.entries[slug]
+  local entries = cached or require("devdocs.local_source").entries(slug)
+  if entries then
+    for _, e in ipairs(entries) do
+      fn(e.name, e.path, e.type or "")
+    end
+    return
+  end
+  local content = M.read_file(paths.entries_file(slug)) or ""
+  local pos, n = 1, #content
+  while pos <= n do
+    local nl = content:find("\n", pos, true) or (n + 1)
+    local name, path, typ = content:match("^([^\t\n]*)\t([^\t\n]*)\t?([^\n]*)", pos)
+    if name and path and nl > pos then
+      fn(name, path, typ or "")
+    end
+    pos = nl + 1
+  end
+end
+
 --- Normalized entry names of a doc, index-aligned with entries(slug). Cached.
 --- @param slug string
 --- @return string[]
