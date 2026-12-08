@@ -19,7 +19,7 @@ import { type MdKey, MdView, type MdViewApi } from "opentui-nvim/mdview";
 import { Line } from "opentui-nvim/ui";
 import { Tree } from "opentui-nvim/tree";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { layout } from "./layout.ts";
+import { type Layout, layout } from "./layout.ts";
 import { pairRenderer } from "./pair.ts";
 import {
   back,
@@ -48,6 +48,9 @@ export interface ViewerArgs {
 }
 
 type Reply = { page?: Page; opened?: boolean; error?: string };
+
+/** A page of this many characters or more is "big": the window collects garbage after leaving it. */
+const BIG_PAGE = 50_000;
 
 /** The tree window's legend, with its "quit" given back to the page: `q` and Esc leave the index. */
 const treeLegend = (items: readonly PriorityItem[]): PriorityItem[] =>
@@ -162,7 +165,29 @@ function Viewer({ args }: { args: ViewerArgs }) {
     () => (hasBlocks ? pairRenderer(renderer, { fg: tokens.fg, border: tokens.border }, truecolor) : undefined),
     [hasBlocks, renderer, tokens.fg, tokens.border, truecolor],
   );
-  const laid = (pageW: number) => layout(page.md, { width: textWidth(pageW), showOutput, blocks: hasBlocks });
+  // One layout per page, width and output toggle: it splits and joins the whole page, and every
+  // render of the window (a key, a legend, the focus) would otherwise do that again.
+  const laidFor = useRef<{ page: Page; width: number; showOutput: boolean; res: Layout } | null>(null);
+  const laid = (pageW: number): Layout => {
+    const width = textWidth(pageW);
+    const last = laidFor.current;
+    if (last && last.page === page && last.width === width && last.showOutput === showOutput) return last.res;
+    const res = layout(page.md, { width, showOutput, blocks: hasBlocks });
+    laidFor.current = { page, width, showOutput, res };
+    return res;
+  };
+
+  // A big page leaves its blocks and text behind as garbage that the runtime frees late and gives
+  // back later still: collect once after leaving one, instead of waiting for the next big page.
+  const left = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page change is the trigger
+  useEffect(() => {
+    const before = left.current;
+    left.current = page.md.length;
+    if (before < BIG_PAGE) return;
+    const t = setTimeout(() => Bun.gc(true), 300);
+    return () => clearTimeout(t);
+  }, [page]);
 
   const treeSpec = useMemo(
     () => ({ kind: "tree" as const, id: "devdocs.index", rows: doc.tree, search: true, has_on_select: true, select_desc: "open" }),

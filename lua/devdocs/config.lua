@@ -72,6 +72,10 @@ M.defaults = {
     wrap = true,
     -- conceallevel=2 in the viewer so markdown links read as plain text.
     conceal = true,
+    -- The OpenTUI viewer draws a page of at most this many KB; a longer one is cut at a line and
+    -- says so (`e` opens all of it in a buffer). Drawing costs about 150 bytes of memory per byte
+    -- of page: ansible's 2.4 MB module index takes 600 MB, 256 KB about 40 MB. 0: no limit.
+    max_page_kb = 256,
   },
 
   lookup = {
@@ -165,6 +169,7 @@ local function validate(cfg)
     return v == "tarball" or v == "json"
   end, "'tarball' or 'json'")
   vim.validate("search.max_results", cfg.search.max_results, "number")
+  vim.validate("view.max_page_kb", cfg.view.max_page_kb, "number")
   vim.validate("view.mode", cfg.view.mode, function(v)
     return v == "float" or v == "split" or v == "vsplit" or v == "tab"
   end, "'float', 'split', 'vsplit' or 'tab'")

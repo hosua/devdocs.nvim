@@ -72,7 +72,7 @@ function M.section(slug, path)
   if not frag or frag == "" then
     return lines, 1
   end
-  local anchors = store.anchors(slug)[page] or {}
+  local anchors = store.page_anchors(slug, page)
   local start = anchors[frag]
   if not start or not lines[start] then
     -- unknown fragment: whole page, but say where we would have gone
@@ -131,7 +131,7 @@ function M.anchor(slug, path)
     return nil
   end
   local lines = M.page(slug, page)
-  local start = lines and (store.anchors(slug)[page] or {})[frag]
+  local start = lines and store.page_anchors(slug, page)[frag]
   if start and lines[start] then
     return start
   end
@@ -151,7 +151,7 @@ function M.pages(slug, path)
     return nil, nil, err
   end
   local code, breaks = headings.fenced(lines), {}
-  for _, line in pairs(store.anchors(slug)[page] or {}) do
+  for _, line in pairs(store.page_anchors(slug, page)) do
     if lines[line] and not code[line] and is_term(lines[line]) then
       breaks[line] = true
     end
