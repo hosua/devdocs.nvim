@@ -1,5 +1,31 @@
 # Decisions
 
+## 2026-12-08: memory, round 2 (perf/memory-2)
+
+Context: after round 1 the Neovim server still held +30 to +60 MiB over its baseline after every window was
+closed, with a Lua heap that had grown only 8 -> 11 MiB.
+
+- **`store.meta` keeps a meta.json without its `types`.** 97% of a meta.json is that array (2.7 of 2.75 MB over
+  832 docs). `store.installed()` decodes every meta.json to find the installed docs and cached the lot: +8.4 MiB
+  of Lua heap for the session. Only `glossary.build` reads `types`; it takes `store.meta_full(slug)`, which reads
+  the file and caches nothing. After close (memprobe, 3 runs x 5 iterations, whole tree over the baseline), with the core's trim: manager 41.6 -> 19.1 MiB, lookup 38.7 -> 15.7, find 23.0 -> 12.4, the tour 47.5 -> 26.1, viewer over five docsets 86.4 -> 56.7.
+- **`store.release()` flushes LuaJIT's traces first.** A compiled trace holds the tables a hot loop was recorded
+  on as GC constants: a dropped 50k-entry index (+11 to +17 MiB) stayed alive through any number of full
+  collections. Reproduced with a 20-line script (a loop grouping 50k tables by type), freed by `jit.flush()`.
+  The core does the same, 300 ms after a window closes, for every plugin (opentui.nvim `heap.lua`).
+- **The viewer's index is built from one scan of `entries.tsv`** (`store.scan_entries`): per-type arrays of names
+  and paths instead of an entry table per line, a glossary and a lowercased copy of every name. openjdk's 50k
+  entries: 56 -> 42 MiB allocated, 17 MiB less kept. The tree is the same (a spec compares it with the old builder).
+  Glossary groups no longer hold `lower`; a weak table beside the tree builds it on the first filter.
+- **`view.max_page_kb` stays 256.** With the core's virtualised MdView the 4.8 MB `info_v2` page peaks (whole
+  tree, 3 runs x 2 iterations) at +164.3 MiB with 256, +177.6 with 1024, +243.2 with 0. The app process alone:
+  141, 146, 205 MiB. 1024 buys nothing the reader sees in the first 256 KB and costs 13 MiB.
+- **Not done, and why.** Neovim's LuaJIT allocator keeps what a window's index built even when the Lua heap is
+  1 MiB live: a bare `nvim -l` that builds and drops three docs' indexes (openjdk, ansible, bash) three times
+  keeps +17 to +20 MiB of anonymous memory with JIT on, +4.5 with `jit.off()`; `malloc_trim`, full collections,
+  `jit.flush()` and a lower GC pause do not return it. The only cure on this side is not to build big tables in
+  Neovim (the app could read `entries.tsv` itself: a TypeScript port of the grouping, next).
+
 ## 2026-12-07: memory (perf/viewer-memory)
 
 Context: a viewer process of the OpenTUI app reached 1.37 GB; paging through ansible's docs gave 860 MB, a name
