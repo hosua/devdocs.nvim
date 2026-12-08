@@ -19,7 +19,7 @@ local reader = { section = index.section, page = index.page }
 --- @return table spec
 function M.spec(slug, opts)
   opts = opts or {}
-  local tree = glossary.build(slug, store.meta(slug), store.entries(slug))
+  local tree = glossary.build(slug, store.meta_full(slug), store.entries(slug))
   local where, start
   if opts.path then
     local gi, ei = glossary.find(tree, opts.path, opts.name)

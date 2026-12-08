@@ -58,32 +58,73 @@ end
 --- @param path string|nil the page on screen
 --- @return { slug: string, name: string, tree: table[], entries: { path: string, name: string }[] }
 function M.doc(slug, path)
-  local entries = store.entries(slug)
-  local tree = glossary.build(slug, store.meta(slug), entries)
-  local at = path and index.entry_for_path(slug, path)
-  local flat, wire, i = {}, {}, 0
-  local function leaf(e)
-    local id = "e" .. i
-    i = i + 1
-    flat[#flat + 1] = { path = e.path, name = e.name }
-    return { id = id, label = e.name }
+  local meta = store.meta_full(slug) or {}
+  -- The entries are scanned once into per-type arrays of names and paths (no table per entry, nothing
+  -- cached): the glossary's order (meta.types, then first seen, "Other" last) without its entry tables.
+  local by_name, groups = {}, {}
+  local function group(name)
+    local g = by_name[name]
+    if not g then
+      g = { name = name, names = {}, paths = {} }
+      by_name[name] = g
+      groups[#groups + 1] = g
+    end
+    return g
   end
-  for k, g in ipairs(tree.groups) do
-    if #g.entries > 0 then
-      local leaves, has = {}, false
-      for _, e in ipairs(g.entries) do
-        leaves[#leaves + 1] = leaf(e)
-        has = has or e == at
+  for _, t in ipairs(meta.types or {}) do
+    if t.name and t.name ~= "" and t.name ~= glossary.OTHER then
+      group(t.name)
+    end
+  end
+  -- the group that starts open holds `path`: the first entry with that path, else the first entry of
+  -- the same page (index.entry_for_path)
+  local page = path and paths.split_fragment(path)
+  local page_hash = page and (page .. "#")
+  local exact, same_page
+  store.scan_entries(slug, function(name, p, typ)
+    local g = group(typ ~= "" and typ or glossary.OTHER)
+    local n = #g.names + 1
+    g.names[n], g.paths[n] = name, p
+    if path and not exact then
+      if p == path then
+        exact = g
+      elseif not same_page and (p == page or p:find(page_hash, 1, true) == 1) then
+        same_page = g
       end
-      if tree.flat then
+    end
+  end)
+  local at = exact or same_page
+  local out, other = {}, nil
+  for _, g in ipairs(groups) do
+    if g.name == glossary.OTHER then
+      other = g
+    else
+      out[#out + 1] = g
+    end
+  end
+  out[#out + 1] = other
+  local flat, wire, i = {}, {}, 0
+  local function leaves_of(g)
+    local leaves = {}
+    for k = 1, #g.names do
+      i = i + 1
+      flat[i] = { path = g.paths[k], name = g.names[k] }
+      leaves[k] = { id = "e" .. (i - 1), label = g.names[k] }
+    end
+    return leaves
+  end
+  for k, g in ipairs(out) do
+    if #g.names > 0 then
+      local leaves = leaves_of(g)
+      if #out <= 1 then
         vim.list_extend(wire, leaves)
       else
         wire[#wire + 1] =
-          { id = "g" .. k, label = g.name, hint = tostring(#g.entries), children = leaves, expanded = has or nil }
+          { id = "g" .. k, label = g.name, hint = tostring(#g.names), children = leaves, expanded = (g == at) or nil }
       end
     end
   end
-  return { slug = slug, name = (store.meta(slug) or {}).name or slug, tree = wire, entries = flat }
+  return { slug = slug, name = meta.name or slug, tree = wire, entries = flat }
 end
 
 --- The `<!-- type: function -->` line under a page's title is for the index, not the reader.

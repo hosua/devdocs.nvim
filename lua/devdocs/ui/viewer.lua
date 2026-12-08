@@ -337,7 +337,7 @@ end)
 --- @return DevDocsGlossary
 local function tree_for(slug)
   if not trees[slug] then
-    trees[slug] = glossary.build(slug, store.meta(slug), store.entries(slug))
+    trees[slug] = glossary.build(slug, store.meta_full(slug), store.entries(slug))
   end
   return trees[slug]
 end

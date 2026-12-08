@@ -117,6 +117,12 @@ function M.release()
   cache.entries, cache.names, cache.anchors = {}, {}, {}
   lru = { order = {}, total = 0 }
   anchor_pages = { order = {}, map = {} }
+  -- A compiled trace holds the tables a hot loop was recorded on (the glossary build over a doc's
+  -- entries) as GC constants: without this the dropped 50k entries of openjdk stay alive, +17 MB
+  -- of Lua heap that no collection frees.
+  if jit and jit.flush then
+    jit.flush()
+  end
   collectgarbage "collect"
 end
 
@@ -269,9 +275,27 @@ function M.meta(slug)
   if cache.meta[slug] == nil then
     local lsrc = require "devdocs.local_source"
     -- a local source (local_source.lua) has no meta.json: its meta is made from index.json
-    cache.meta[slug] = lsrc.meta(slug) or M.read_json(paths.meta_file(slug)) or false
+    local meta = lsrc.meta(slug)
+    if not meta then
+      meta = M.read_json(paths.meta_file(slug))
+      -- `types` is 97% of a meta.json (2.7 of 2.75 MB over 832 docs, ~8 MB as Lua tables) and only the
+      -- glossary reads it: the cache keeps the small record, meta_full() reads the rest when it is wanted.
+      if meta then
+        meta.types = nil
+      end
+    end
+    cache.meta[slug] = meta or false
   end
   return cache.meta[slug] or nil
+end
+
+--- The whole meta.json of an installed doc, `types` included, read from disk and NOT cached (the
+--- glossary of one doc is the only reader). A local source's meta already holds its types.
+--- @param slug string
+--- @return table|nil meta
+function M.meta_full(slug)
+  local lsrc = require "devdocs.local_source"
+  return lsrc.meta(slug) or M.read_json(paths.meta_file(slug))
 end
 
 --- Slugs with a readable meta.json, plus the local sources (local_source.lua), sorted.
@@ -352,6 +376,33 @@ function M.entries(slug)
   cache.entries[slug] = out
   M.touch_entries(slug)
   return out
+end
+
+--- Call `fn(name, path, type)` for every entry of a doc in file order, without building an entry table
+--- per line and without caching: the one-shot readers (the viewer's index) take 3 strings a line
+--- instead of a table of them kept alive in the cache (openjdk: 50k entries, 17 MB live, 56 MB allocated
+--- by the old path over the window's life).
+--- @param slug string
+--- @param fn fun(name: string, path: string, type: string)
+function M.scan_entries(slug, fn)
+  local cached = cache.entries[slug]
+  local entries = cached or require("devdocs.local_source").entries(slug)
+  if entries then
+    for _, e in ipairs(entries) do
+      fn(e.name, e.path, e.type or "")
+    end
+    return
+  end
+  local content = M.read_file(paths.entries_file(slug)) or ""
+  local pos, n = 1, #content
+  while pos <= n do
+    local nl = content:find("\n", pos, true) or (n + 1)
+    local name, path, typ = content:match("^([^\t\n]*)\t([^\t\n]*)\t?([^\n]*)", pos)
+    if name and path and nl > pos then
+      fn(name, path, typ or "")
+    end
+    pos = nl + 1
+  end
 end
 
 --- Normalized entry names of a doc, index-aligned with entries(slug). Cached.
