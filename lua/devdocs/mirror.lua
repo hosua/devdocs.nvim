@@ -137,7 +137,8 @@ function M.run(opts)
   })
 end
 
---- Point this session's installer at a mirror tree and install everything in it.
+--- Install everything a mirror tree holds. The install settings of the mirror travel with this one request
+--- (`install_all { install = ... }`): the config of this session, and anything shared, is not changed.
 --- @param dir string
 function M.install_from(dir)
   local manifest_file = dir .. "/public/docs/docs.json"
@@ -145,22 +146,23 @@ function M.install_from(dir)
     notify(("no docs.json in %s/public/docs; did the download finish?"):format(dir), vim.log.levels.ERROR)
     return
   end
-  local cfg = config.get()
-  cfg.install = vim.tbl_extend("force", cfg.install, M.source_for(dir))
+  local source = M.source_for(dir)
   notify(
     ("installing from the mirror; to keep using it, set install = { source = %q, doc_url = %q, manifest_url = %q }"):format(
-      cfg.install.source,
-      cfg.install.doc_url,
-      cfg.install.manifest_url
+      source.source,
+      source.doc_url,
+      source.manifest_url
     )
   )
-  require("devdocs.manifest").get(function(docs, err)
-    if not docs then
-      notify(err or "could not read the mirror's docs.json", vim.log.levels.ERROR)
-      return
-    end
-    require("devdocs").install_all { yes = true }
-  end, { force = true })
+  config.scoped({ install = source }, function()
+    require("devdocs.manifest").get(function(docs, err)
+      if not docs then
+        notify(err or "could not read the mirror's docs.json", vim.log.levels.ERROR)
+        return
+      end
+      require("devdocs").install_all { yes = true, install = source }
+    end, { force = true })
+  end)
 end
 
 return M

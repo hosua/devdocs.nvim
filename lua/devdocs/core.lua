@@ -64,7 +64,7 @@ end
 function M.on_event(fn)
   if not events_hooked then
     events_hooked = true
-    installer.on(function(event, job)
+    installer.engine_on(function(event, job)
       for _, l in ipairs(vim.list_slice(listeners)) do
         pcall(l, { topic = "install", event = event, job = job })
       end
@@ -479,7 +479,7 @@ local function run_installs(args, reply, ctx, force)
   local busy = 0
   for i, slug in ipairs(slugs) do
     local joined = installer.is_running(slug)
-    installer.install(
+    installer.run(
       slug,
       { force = force, doc = docs[slug] },
       ctx.bind(function(ok, ierr)
