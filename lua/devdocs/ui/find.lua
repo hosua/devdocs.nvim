@@ -115,6 +115,9 @@ function M.spec(state)
     search = core.search_mode(core.ui()),
     esc = "close",
     select_desc = "open",
+    on_close = function()
+      vim.schedule(store.release)
+    end,
     keys = model.keys(state.mode),
     preview = {
       position = "right",

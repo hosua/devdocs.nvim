@@ -1,5 +1,31 @@
 # Decisions
 
+## 2026-12-07: memory (perf/viewer-memory)
+
+Context: a viewer process of the OpenTUI app reached 1.37 GB; paging through ansible's docs gave 860 MB, a name
+search took nvim to 400 MB (and kept it), a full-text search for `map` to 3.3 GB.
+
+- **A page is drawn at most `view.max_page_kb` (256).** Drawing costs about 150 bytes per byte of markdown in the
+  core's MdView, so ansible's 2.4 MB module index took 600 MB. The page is cut in Lua (`app_viewer.limit`) at a line,
+  an open fence is closed, and a note says so and names `e` (the whole page in a buffer). 0 turns it off.
+- **Entry-name search is a ripgrep over `entries.tsv`, not a cache of every doc.** Hits are scored as the lines
+  arrive and only the best `limit` are kept. A query under 7 bytes can only score through a name that contains it
+  (the fuzzy tier tops out at 19 for 6 characters, min_score is 20), so it searches for the substring; longer ones
+  for the characters in order. Checked against `rank.lookup` over 244 docs: same scores. Docs without an
+  `entries.tsv` (local sources) and a machine without ripgrep take the one-doc-at-a-time path.
+- **anchors.json is read one page at a time.** The page's key is found in the raw text (`vim.json.encode(page)..":{"`,
+  the encoder that wrote it) and only that object is decoded; the last 16 pages stay. `store.anchors(slug)` still
+  returns the whole table for tools and tests but caches nothing.
+- **Per-doc caches are bounded and released.** `store.entries/names` are an LRU of 60 000 entries (about 30 MB);
+  `store.release()` runs when the viewer, the index list or the search list closes. meta, the installed list and
+  state stay (small, asked for on every buffer).
+- **The viewer app history is bounded by size too** (4M characters, the page just left always stays) and the app
+  collects garbage 400 ms after a page change, and every 5 changes while keys keep arriving.
+- **Not done here (the core's):** a trivial `opentui-nvim app` is 111 to 122 MB and a list host 118 to 121 MB, so a
+  window cannot be under 100 MB whatever devdocs does; MdView builds a renderable per block for the whole page
+  (virtualising it would remove the need for the page cut); an app does not return its heap to the OS after a page
+  is closed.
+
 ## 2026-12-05: MdView active and renderBlock (feature/mdview-active)
 
 - **Lua tells the app what the core can do.** `app_viewer.core_flags(ui.features)` goes in `args.core`

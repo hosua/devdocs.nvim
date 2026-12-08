@@ -387,6 +387,8 @@ With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_md
 
 A window narrower than 80 columns shows one pane at a time; `I` swaps them.
 
+A page longer than `view.max_page_kb` (256 KB) is cut at a line, with a note saying how much is shown; `e` opens all of it in a buffer. Drawing a page costs about 150 bytes of memory per byte, and ansible's module index (2.4 MB) took 600 MB. Going back and forward keeps at most 4 million characters of pages.
+
 ### Local docs
 
 A folder with an `index.json` and markdown pages (the shape `opentui.nvim/docs/api` ships) is read like an installed doc, without a scraper and without writing to it:
@@ -557,6 +559,10 @@ hover. A visual selection or an explicit
     wrap = true,
     -- conceallevel=2 in the viewer so markdown reads as text.
     conceal = true,
+    -- The OpenTUI viewer draws a page of at most this many KB; a longer one is cut at a line and
+    -- says so (`e` opens all of it in a buffer). Drawing costs about 150 bytes of memory per byte
+    -- of page: ansible's 2.4 MB module index takes 600 MB, 256 KB about 40 MB. 0: no limit.
+    max_page_kb = 256,
   },
 
   lookup = {
@@ -766,6 +772,7 @@ docs, the docs list age, the release dates cache and the install source.
   `extra_filetypes`.
 - **Installs fail with 429**: the CDN is rate-limiting. Jobs retry with
   backoff; lower `install.max_jobs`, or use `:DevDocs mirror`.
+- **Neovim or the viewer grows large**: the viewer and the lists are OpenTUI processes (about 110 to 130 MB each before they show anything; that is the runtime, not devdocs). What devdocs adds is kept small: a search reads the docs' `entries.tsv` with ripgrep and keeps only its hits, `anchors.json` is read one page at a time, the parsed entries of at most 60 000 entries stay cached, and closing the viewer, the index or the search list drops them.
 - **The wrong version opens**: `:DevDocs list` shows what is installed;
   `import.all = true` keeps every version and switches per project. The
   detected version comes from the project files listed above.

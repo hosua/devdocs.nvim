@@ -29,7 +29,123 @@ function M.parse_query(query)
   return nil, query
 end
 
---- Entry-name hits for a query over the given slugs (synchronous, cached data).
+--- Queries shorter than this (in bytes) can only score through a name that contains them: the
+--- fuzzy tier of rank.score_name (a subsequence, capped at 25) reaches rank.lookup's min_score of
+--- 20 only with 7 or more characters (5 + 4 * mean of 1 + streak: 6 characters, 5 of them in one
+--- run and 1 apart, give 5 + 4 * 21 / 6 = 19).
+local FUZZY_MIN = 7
+
+--- ripgrep pattern for the name field of an entries.tsv line: the query inside it, or for a long
+--- query its characters in order (what the fuzzy tier needs). Case-insensitive with -i. It never
+--- drops a hit rank.lookup would keep; the raw name still has the `()` that normalize strips, so it
+--- may keep a few more, and the scoring below decides.
+--- @param q string normalized query
+--- @return string
+local function pattern(q)
+  local parts = {}
+  for c in q:gmatch "[%z\1-\127\194-\244][\128-\191]*" do
+    parts[#parts + 1] = (c:find "^[%w\128-\255]") and c or ("\\" .. c)
+  end
+  return "^[^\\t]*" .. table.concat(parts, #q >= FUZZY_MIN and "[^\\t]*" or "")
+end
+
+--- Entry-name hits of `slugs` for `query`, best first, found by one ripgrep over their entries.tsv
+--- and scored line by line: no doc is parsed into Lua tables (all the newest docs are 2.7M entries,
+--- 330 MB of them) and nothing is kept but the hits.
+--- @param query string
+--- @param slugs string[] installed, not local
+--- @param tier table<string, integer>
+--- @param limit integer
+--- @return DevDocsHit[]|nil hits, or nil when ripgrep cannot run
+local function ranked(query, slugs, tier, limit)
+  local rg = config.get().search.rg
+  local q = rank.normalize(query)
+  if q == "" or vim.fn.executable(rg) ~= 1 then
+    return nil
+  end
+  local cmd = {
+    rg,
+    "--no-config",
+    "--ignore-case",
+    "--no-heading",
+    "--no-line-number",
+    "--no-messages",
+    "--null",
+    "--with-filename",
+  }
+  vim.list_extend(cmd, { "-e", pattern(q), "--" })
+  local slug_of = {}
+  for _, slug in ipairs(slugs) do
+    local file = paths.entries_file(slug)
+    slug_of[file] = slug
+    cmd[#cmd + 1] = file
+  end
+  if #slugs == 0 then
+    return {}
+  end
+  local best, buffer, kept, floor = {}, "", 0, -math.huge
+  -- keep the best `limit` hits once there are a few thousand: a short query scores a hundred
+  -- thousand lines, and nothing below the limit's last score can come back into the top
+  local function prune()
+    local top = rank.top(vim.tbl_values(best), limit)
+    best, kept = {}, 0
+    for _, h in ipairs(top) do
+      best[h.slug .. "\0" .. h.entry.path .. "\0" .. h.entry.name] = h
+      kept = kept + 1
+    end
+    floor = top[#top] and #top >= limit and top[#top].score or -math.huge
+  end
+  local function consume(text)
+    local file, name, path, typ = text:match "^([^%z]+)%z([^\t]*)\t([^\t]*)\t?(.*)$"
+    local slug = file and slug_of[file]
+    local score = slug and rank.score_name(name, query)
+    if score and score >= 20 then
+      score = score + (rank.TIER_BONUS[tier[slug]] or 0)
+      local key = slug .. "\0" .. path .. "\0" .. name
+      if score >= floor and (not best[key] or best[key].score < score) then
+        kept = best[key] and kept or kept + 1
+        best[key] = { slug = slug, entry = { name = name, path = path, type = typ }, score = score, candidate = 1 }
+        if kept >= limit + 2000 then
+          prune()
+        end
+      end
+    end
+  end
+  -- Scored as it arrives: a short query matches a hundred thousand lines, 19 MB, and none of that
+  -- should exist at once.
+  local res = vim
+    .system(cmd, {
+      text = true,
+      stdout = function(_, data)
+        if not data then
+          return
+        end
+        buffer = buffer .. data
+        local pos = 1
+        while true do
+          local nl = buffer:find("\n", pos, true)
+          if not nl then
+            break
+          end
+          consume(buffer:sub(pos, nl - 1))
+          pos = nl + 1
+        end
+        buffer = buffer:sub(pos)
+      end,
+    })
+    :wait()
+  if res.code ~= 0 and res.code ~= 1 then -- 1: nothing matched
+    return nil
+  end
+  if buffer ~= "" then
+    consume(buffer)
+  end
+  return rank.top(vim.tbl_values(best), limit)
+end
+
+--- Entry-name hits for a query over the given slugs (synchronous). Nothing but the hits is kept
+--- afterwards. Without ripgrep (and for the folders of config `sources`, which have no entries.tsv)
+--- the docs are read through store.entries one at a time, which keeps a bounded number of them.
 --- @param query string
 --- @param slugs string[] ordered, most relevant first
 --- @param opts { limit?: integer }|nil
@@ -38,11 +154,26 @@ function M.entries(query, slugs, opts)
   if query == "" then
     return {}
   end
-  local tiers = {}
+  local limit = (opts or {}).limit or 50
+  local tier = {}
   for i, slug in ipairs(slugs) do
-    tiers[slug] = i == 1 and 1 or 2
+    tier[slug] = i == 1 and 1 or 2
   end
-  return rank.lookup({ query }, index.sources(slugs, tiers), { limit = (opts or {}).limit or 50, min_score = 20 })
+  local plain, other = {}, {}
+  for _, slug in ipairs(slugs) do
+    if store.is_installed(slug) then
+      table.insert(store.is_local(slug) and other or plain, slug)
+    end
+  end
+  local hits = ranked(query, plain, tier, limit)
+  if not hits then
+    hits, other = {}, vim.tbl_filter(store.is_installed, slugs)
+  end
+  for _, slug in ipairs(other) do
+    local source = { slug = slug, entries = store.entries(slug), tier = tier[slug] }
+    vim.list_extend(hits, rank.lookup({ query }, { source }, { limit = limit, min_score = 20 }))
+  end
+  return rank.top(hits, limit)
 end
 
 --- @param cmd string[]
@@ -108,6 +239,7 @@ function M.grep(query, slugs, opts, cb)
     priority[slug] = i
   end
   local hits, count, buffer = {}, 0, ""
+  local proc
   local function consume(line)
     if count >= max_results then
       return
@@ -136,21 +268,33 @@ function M.grep(query, slugs, opts, cb)
       priority = priority[slug] or #slugs + 1,
     }
   end
-  return vim.system(cmd, {
+  local done = false
+  proc = vim.system(cmd, {
     text = true,
     stdout = function(_, data)
-      if not data then
+      -- Past max_results every further line is dropped, so stop ripgrep instead of reading what it
+      -- would print for the rest of the docs (a common word is hundreds of MB of JSON events).
+      if not data or done then
         return
       end
       buffer = buffer .. data
+      local pos = 1
       while true do
-        local nl = buffer:find("\n", 1, true)
+        local nl = buffer:find("\n", pos, true)
         if not nl then
           break
         end
-        consume(buffer:sub(1, nl - 1))
-        buffer = buffer:sub(nl + 1)
+        consume(buffer:sub(pos, nl - 1))
+        pos = nl + 1
+        if count >= max_results then
+          done, buffer = true, ""
+          if proc then
+            proc:kill "sigterm"
+          end
+          return
+        end
       end
+      buffer = buffer:sub(pos)
     end,
   }, function(res)
     if buffer ~= "" then
@@ -175,6 +319,7 @@ function M.grep(query, slugs, opts, cb)
       cb(hits, err)
     end)
   end)
+  return proc
 end
 
 return M

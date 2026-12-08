@@ -111,6 +111,9 @@ require("devdocs").setup({opts})
   view.width, view.height   0.8 (fractions of the editor, or cells)
   view.border         nil follows 'winborder'
   view.wrap, view.conceal   true
+  view.max_page_kb    256: the OpenTUI viewer cuts a longer page at a line,
+                      says so, and `e` opens all of it in a buffer.
+                      0: no limit
                                                           *devdocs-lookup*
   lookup.fallback     "search" | "lsp_hover" | "none" when the symbol has
                       no doc entry

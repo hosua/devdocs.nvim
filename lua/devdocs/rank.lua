@@ -30,6 +30,9 @@ function M.score_name(name, query)
     return 100
   end
   local n, q = M.normalize(name), M.normalize(query)
+  if q == "" then
+    return nil -- "()" normalizes to nothing, and an empty needle matches at every position, forever
+  end
   if n == q then
     return 95
   end
@@ -128,7 +131,15 @@ function M.lookup(candidates, sources, opts)
       end
     end
   end
-  local hits = vim.tbl_values(best)
+  return M.top(vim.tbl_values(best), opts.limit)
+end
+
+--- Sort hits best first (score, then shorter name, then slug, then name) and keep `limit`. The
+--- order is total, so hits ranked doc by doc and merged here equal hits ranked over all docs at once.
+--- @param hits DevDocsHit[] sorted in place
+--- @param limit integer|nil
+--- @return DevDocsHit[]
+function M.top(hits, limit)
   table.sort(hits, function(a, b)
     if a.score ~= b.score then
       return a.score > b.score
@@ -141,8 +152,8 @@ function M.lookup(candidates, sources, opts)
     end
     return a.entry.name < b.entry.name
   end)
-  if opts.limit and #hits > opts.limit then
-    return vim.list_slice(hits, 1, opts.limit)
+  if limit and #hits > limit then
+    return vim.list_slice(hits, 1, limit)
   end
   return hits
 end

@@ -49,13 +49,28 @@ export interface Trail {
 }
 
 const LIMIT = 100;
+/** The pages kept for going back may hold this many characters of markdown together: the oldest go first. */
+export const HISTORY_CHARS = 4 * 1024 * 1024;
 
 export const start = (page: Page): Trail => ({ past: [], present: { page, scroll: 0 }, future: [] });
 
 /** Go to `page`; `scroll` is where the page being left was scrolled to. */
 export function visit(t: Trail, page: Page, scroll: number): Trail {
   const left = { ...t.present, scroll };
-  return { past: [...t.past, left].slice(-LIMIT), present: { page, scroll: 0 }, future: [] };
+  return { past: within([...t.past, left].slice(-LIMIT), page), present: { page, scroll: 0 }, future: [] };
+}
+
+/** `past` without its oldest pages while it (and the page now shown) holds more than HISTORY_CHARS. */
+function within(past: Loc[], now: Page): Loc[] {
+  let chars = now.md.length;
+  let from = past.length;
+  for (let i = past.length - 1; i >= 0; i--) {
+    chars += (past[i] as Loc).page.md.length;
+    // the page just left always stays: Backspace goes there
+    if (chars > HISTORY_CHARS && i < past.length - 1) break;
+    from = i;
+  }
+  return past.slice(from);
 }
 
 export const canBack = (t: Trail) => t.past.length > 0;
