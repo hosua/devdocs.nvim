@@ -63,7 +63,16 @@ local function ranked(query, slugs, tier, limit)
   if q == "" or vim.fn.executable(rg) ~= 1 then
     return nil
   end
-  local cmd = { rg, "--no-config", "--ignore-case", "--no-heading", "--no-line-number", "--no-messages", "--null", "--with-filename" }
+  local cmd = {
+    rg,
+    "--no-config",
+    "--ignore-case",
+    "--no-heading",
+    "--no-line-number",
+    "--no-messages",
+    "--null",
+    "--with-filename",
+  }
   vim.list_extend(cmd, { "-e", pattern(q), "--" })
   local slug_of = {}
   for _, slug in ipairs(slugs) do

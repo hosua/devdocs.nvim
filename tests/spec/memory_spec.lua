@@ -78,7 +78,12 @@ describe("memory: anchors", function()
   end)
 
   it("serves index.section from a page's anchors", function()
-    install_fake("sec", { { name = "b", path = "pg#b", type = "T" } }, { pg = { "# a", "text", "## b", "body", "## c" } }, { pg = { b = 3 } })
+    install_fake(
+      "sec",
+      { { name = "b", path = "pg#b", type = "T" } },
+      { pg = { "# a", "text", "## b", "body", "## c" } },
+      { pg = { b = 3 } }
+    )
     store.invalidate()
     eq({ "## b", "body" }, (index.section("sec", "pg#b")))
   end)
@@ -128,11 +133,39 @@ describe("memory: entry search", function()
   config.resolve { data_dir = tmpdir() }
   store.invalidate()
   local docs = { "alpha", "beta", "gamma", "delta" }
-  local names = { "map", "Map()", "hashmap", "array.map()", "std::map", "m_a_p", "find_map", "Mapping", "mxaxp", "unordered_map<K,V>", "os.path.join()", "path_join", "joinpath", "reduce", "filter", "mapcat", "xmap", "x", "ä", "a b", "abcdefgh", "abcdefXgh", "aXbXcXdXeXfXgXh", "readFileSync", "readfile", "read_file_sync" }
+  local names = {
+    "map",
+    "Map()",
+    "hashmap",
+    "array.map()",
+    "std::map",
+    "m_a_p",
+    "find_map",
+    "Mapping",
+    "mxaxp",
+    "unordered_map<K,V>",
+    "os.path.join()",
+    "path_join",
+    "joinpath",
+    "reduce",
+    "filter",
+    "mapcat",
+    "xmap",
+    "x",
+    "ä",
+    "a b",
+    "abcdefgh",
+    "abcdefXgh",
+    "aXbXcXdXeXfXgXh",
+    "readFileSync",
+    "readfile",
+    "read_file_sync",
+  }
   for _, slug in ipairs(docs) do
     local entries = {}
     for i, n in ipairs(names) do
-      entries[i] = { name = n .. (slug == "beta" and i % 2 == 0 and "()" or ""), path = ("%s/%d"):format(slug, i), type = "T" }
+      entries[i] =
+        { name = n .. (slug == "beta" and i % 2 == 0 and "()" or ""), path = ("%s/%d"):format(slug, i), type = "T" }
     end
     install_fake(slug, entries, {})
   end
@@ -144,7 +177,26 @@ describe("memory: entry search", function()
 
   it("ranks like rank.lookup over every doc, for short queries and long fuzzy ones", function()
     local tiers = { alpha = 1, beta = 2, gamma = 2, delta = 2 }
-    for _, q in ipairs { "map", "MAP", "m", "x", "ab", "abcdefgh", "abcdefg", "abcdfgh", "readfilesync", "read_file", "std::map", "join", "pj", "ä", "a b", "()", "Map()", "zzz" } do
+    for _, q in ipairs {
+      "map",
+      "MAP",
+      "m",
+      "x",
+      "ab",
+      "abcdefgh",
+      "abcdefg",
+      "abcdfgh",
+      "readfilesync",
+      "read_file",
+      "std::map",
+      "join",
+      "pj",
+      "ä",
+      "a b",
+      "()",
+      "Map()",
+      "zzz",
+    } do
       local want = rank.lookup({ q }, index.sources(docs, tiers), { limit = 1000, min_score = 20 })
       local got = search.entries(q, docs, { limit = 1000 })
       eq(vim.tbl_map(key, want), vim.tbl_map(key, got), "query " .. q)
@@ -186,9 +238,12 @@ describe("memory: grep", function()
     local proc = search.grep("needle", { "hay" }, { max_results = 7 }, function(hits)
       got = hits
     end)
-    ok(vim.wait(10000, function()
-      return got ~= nil
-    end), "grep never returned")
+    ok(
+      vim.wait(10000, function()
+        return got ~= nil
+      end),
+      "grep never returned"
+    )
     eq(7, #got)
     ok(proc and proc.wait, "grep hands back the process")
     ok(proc:wait(5000).code ~= nil)
