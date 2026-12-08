@@ -4,6 +4,7 @@ local support = require "support"
 local lib = require "svc_lib"
 
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
+local child = root .. "/tests/integration/svc_cold_child.lua"
 
 describe("svc startup is cold", function()
   it("a configured Neovim with buffers and edits starts no service and makes no socket", function()
@@ -25,21 +26,8 @@ describe("svc startup is cold", function()
         POPUP_DIR = vim.env.POPUP_DIR,
         DD_RUN = env.base .. "/marker", -- lets the teardown find this child too
       }
-      local res = vim
-        .system(
-          {
-            vim.v.progpath,
-            "--headless",
-            "-u",
-            "NONE",
-            "-i",
-            "NONE",
-            "-l",
-            root .. "/tests/integration/svc_cold_child.lua",
-          },
-          { env = env_vars, clear_env = true, text = true, timeout = 60000 }
-        )
-        :wait()
+      local cmd = { vim.v.progpath, "--headless", "-u", "NONE", "-i", "NONE", "-l", child }
+      local res = vim.system(cmd, { env = env_vars, clear_env = true, text = true, timeout = 60000 }):wait()
       eq(0, res.code, res.stderr)
       ok((res.stdout or ""):find "child done", res.stdout)
       eq({}, lib.services(env), "no service process")
