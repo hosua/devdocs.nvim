@@ -20,5 +20,5 @@
 │                              │ - opts.position, opts.focusable, opts.keys, opts.on_action, opts.on_close(  │
 │                              │   reason).                                                                  │
 │                              │ - Returns a handle with win, close(reason) and is_open().                   │
-│                              │ All                                                                         │
+│                              │ 0%                                                                          │
 ╰── j k move  gg G first, last  ^d ^u half page  ⇥/⇧⇥ link  ] next  [ prev  I index  o output  q/Esc quit ───╯

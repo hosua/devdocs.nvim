@@ -16,5 +16,5 @@
 │ - danger = true on a confirm is level = "danger". A different      │
 │   level with it is refused.                                        │
 │ - The glyphs are config: setup({ icons = { warn = "⚠", danger =    │
-│ All                                                                │
+│ 0%                                                                 │
 ╰──────── j k move  ⇥/⇧⇥ link  I index  o output  q/Esc quit ────────╯
