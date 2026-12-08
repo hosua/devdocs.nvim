@@ -16,5 +16,5 @@
 │   - { event = "User CapsLockOff" } or { event = "CursorMoved", pattern = ".  │
 │     .." }.                                                                   │
 │   - poll_ms (default 200, at least 20) sets how often a function is polled.  │
-│ All                                                                          │
+│ 0%                                                                           │
 ╰──── j k move  gg G first, last  ⇥/⇧⇥ link  I index  o output  q/Esc quit ────╯

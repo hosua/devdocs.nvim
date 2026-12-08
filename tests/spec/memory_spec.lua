@@ -221,15 +221,11 @@ describe("memory: meta and the index tree", function()
       { name = "n2", path = "n2", type = "" },
     }
     install_fake("mixed", entries)
-    store.write_json(
-      paths.meta_file "mixed",
-      {
-        slug = "mixed",
-        name = "Mixed",
-        types = { { name = "A" }, { name = "Unused" }, { name = "Other" }, { name = "B" } },
-      },
-      "meta"
-    )
+    store.write_json(paths.meta_file "mixed", {
+      slug = "mixed",
+      name = "Mixed",
+      types = { { name = "A" }, { name = "Unused" }, { name = "Other" }, { name = "B" } },
+    }, "meta")
     install_fake("single", { { name = "x", path = "x", type = "T" }, { name = "y", path = "y#z", type = "T" } })
     store.invalidate()
     for _, case in ipairs {
