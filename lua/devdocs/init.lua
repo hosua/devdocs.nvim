@@ -136,59 +136,66 @@ function M.install(slug, opts)
 end
 
 --- Install every doc devdocs offers. Asks first: it is several gigabytes.
---- @param opts { yes?: boolean, update?: boolean }|nil
+--- `opts.install` overlays the install settings for this call only (the mirror); the config stays as it is.
+--- @param opts { yes?: boolean, update?: boolean, install?: table }|nil
 function M.install_all(opts)
   opts = opts or {}
   local installer = require "devdocs.installer"
   local manifest = require "devdocs.manifest"
   local store = require "devdocs.store"
-  manifest.get(function(docs, err)
-    if not docs then
-      notify(err or "no docs list", vim.log.levels.ERROR)
-      return
-    end
-    local installed = {}
-    for _, s in ipairs(store.managed()) do
-      installed[s] = store.meta(s)
-    end
-    local plan = installer.plan(
-      vim.tbl_map(function(d)
-        return d.slug
-      end, docs),
-      manifest.by_slug(docs),
-      installed,
-      { update = opts.update ~= false }
-    )
-    local slugs, by_slug, total = {}, {}, 0
-    for _, p in ipairs(plan) do
-      if p.action == "install" or p.action == "update" then
-        slugs[#slugs + 1] = p.slug
-        by_slug[p.slug] = manifest.by_slug(docs)[p.slug]
-        total = total + (by_slug[p.slug].db_size or 0)
+  local overlay = opts.install
+  local function with_overlay(fn)
+    return require("devdocs.config").scoped(overlay and { install = overlay } or nil, fn)
+  end
+  with_overlay(function()
+    manifest.get(function(docs, err)
+      if not docs then
+        notify(err or "no docs list", vim.log.levels.ERROR)
+        return
       end
-    end
-    if #slugs == 0 then
-      notify "every doc is installed and current"
-      return
-    end
-    local msg = ("Install %d docs (%.1f GB of HTML to download and convert)? Already installed ones are skipped."):format(
-      #slugs,
-      total / 1e9
-    )
-    if not opts.yes and not require("devdocs.ui.float").confirm(msg) then
-      return
-    end
-    notify(
-      ("installing %d docs with %d parallel jobs; :DevDocs status shows progress"):format(
+      local installed = {}
+      for _, s in ipairs(store.managed()) do
+        installed[s] = store.meta(s)
+      end
+      local plan = installer.plan(
+        vim.tbl_map(function(d)
+          return d.slug
+        end, docs),
+        manifest.by_slug(docs),
+        installed,
+        { update = opts.update ~= false }
+      )
+      local slugs, by_slug, total = {}, {}, 0
+      for _, p in ipairs(plan) do
+        if p.action == "install" or p.action == "update" then
+          slugs[#slugs + 1] = p.slug
+          by_slug[p.slug] = manifest.by_slug(docs)[p.slug]
+          total = total + (by_slug[p.slug].db_size or 0)
+        end
+      end
+      if #slugs == 0 then
+        notify "every doc is installed and current"
+        return
+      end
+      local msg = ("Install %d docs (%.1f GB of HTML to download and convert)? Already installed ones are skipped."):format(
         #slugs,
-        cfg().install.max_jobs
+        total / 1e9
       )
-    )
-    installer.install_many(slugs, { docs = by_slug }, function(summary)
+      if not opts.yes and not require("devdocs.ui.float").confirm(msg) then
+        return
+      end
       notify(
-        ("install-all finished: %d ok, %d failed"):format(summary.ok, summary.failed),
-        summary.failed > 0 and vim.log.levels.WARN or vim.log.levels.INFO
+        ("installing %d docs with %d parallel jobs; :DevDocs status shows progress"):format(
+          #slugs,
+          cfg().install.max_jobs
+        )
       )
+      installer.install_many(slugs, { docs = by_slug, install = overlay }, function(summary)
+        notify(
+          ("install-all finished: %d ok, %d failed"):format(summary.ok, summary.failed),
+          summary.failed > 0 and vim.log.levels.WARN or vim.log.levels.INFO
+        )
+      end)
     end)
   end)
 end
@@ -416,7 +423,9 @@ local function maybe_install_for(bufnr)
     end
     local function go()
       notify(("installing %s (%.1f MB) for this %s buffer"):format(table.concat(slugs, ", "), total / 1e6, b.ft))
-      installer.install_many(slugs, { docs = by_slug })
+      -- startup path: in this process, never through the service (and the slug lock still keeps it from
+      -- racing an install of the same doc running elsewhere)
+      installer.install_many(slugs, { docs = by_slug, in_process = true })
     end
     if c.install_as_needed == "prompt" then
       vim.schedule(function()
@@ -477,7 +486,7 @@ function M.sync(cb)
       total = total + (by_slug[s].db_size or 0)
     end
     notify(("importing %d docs (%.1f MB): %s"):format(#slugs, total / 1e6, table.concat(slugs, ", ")))
-    require("devdocs.installer").install_many(slugs, { docs = by_slug })
+    require("devdocs.installer").install_many(slugs, { docs = by_slug, in_process = true })
     if cb then
       cb(slugs)
     end

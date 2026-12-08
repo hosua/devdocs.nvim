@@ -249,6 +249,7 @@ function M:_spawn(dir)
 end
 
 function M:_drop_channel()
+  self.subscribed = nil
   if self.ch then
     pcall(vim.fn.chanclose, self.ch)
     self.ch = nil
@@ -270,6 +271,7 @@ function M:_connect(cb)
     end)
   end
   self.ch = nil
+  self.subscribed = nil -- a new channel (or service) knows no subscription
   self._build = nil
   self.waiters[#self.waiters + 1] = cb
   if self.connecting then
@@ -311,6 +313,7 @@ function M:_connect(cb)
       end
       self.ch = ch
       self.service_pid = res.pid
+      self:_subscribe() -- before the waiting requests go out: an install's events follow it
       finish(nil, ch)
     end, 1000)
     self.seq_hello = backend.next_id()
@@ -412,8 +415,27 @@ function M._event(token, ev)
   end
 end
 
+--- Ask the service to push install events to this client. Done on every (re)connect while there is an event
+--- listener (the host forgets a client that said bye or a service that died); the answer carries nothing.
+function M:_subscribe()
+  if self.subscribed or #self.listeners == 0 or not self.ch then
+    return
+  end
+  self.subscribed = true
+  pcall(
+    vim.fn.rpcnotify,
+    self.ch,
+    "nvim_exec_lua",
+    "require('devdocs.svc.host').req(...)",
+    { self.token, backend.next_id(), "subscribe", { topics = { "install" } }, {} }
+  )
+end
+
 function M:on_event(fn)
   self.listeners[#self.listeners + 1] = fn
+  if self.ch and channel_open(self.ch) then
+    self:_subscribe() -- connected already: now; otherwise the next connect does it
+  end
   local off_local = backend["local"].on_event(fn)
   return function()
     off_local()
