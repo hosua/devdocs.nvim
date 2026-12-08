@@ -58,10 +58,13 @@ end
 --- @param tier table<string, integer>
 --- @param limit integer
 --- @param min_score number the lowest score a name may have against a candidate (before the tier bonus)
---- @return DevDocsHit[]|nil hits, or nil when ripgrep cannot run
-local function ranked(cands, slugs, tier, limit, min_score)
+--- @param cb fun(hits: DevDocsHit[]|nil) hits, or nil when ripgrep cannot run; always called asynchronously
+---   unless there is nothing to run
+--- @return vim.SystemObj|nil proc the ripgrep process, so a superseded query can kill it
+local function ranked_async(cands, slugs, tier, limit, min_score, cb)
   local rg = config.get().search.rg
   if vim.fn.executable(rg) ~= 1 then
+    cb(nil)
     return nil
   end
   local queries = {}
@@ -72,7 +75,8 @@ local function ranked(cands, slugs, tier, limit, min_score)
     end
   end
   if #queries == 0 or #slugs == 0 then
-    return {}
+    cb {}
+    return nil
   end
   local cmd = {
     rg,
@@ -131,46 +135,53 @@ local function ranked(cands, slugs, tier, limit, min_score)
   end
   -- Scored as it arrives: a short query matches a hundred thousand lines, 19 MB, and none of that
   -- should exist at once.
-  local res = vim
-    .system(cmd, {
-      text = true,
-      stdout = function(_, data)
-        if not data then
-          return
+  return vim.system(cmd, {
+    text = true,
+    stdout = function(_, data)
+      if not data then
+        return
+      end
+      buffer = buffer .. data
+      local pos = 1
+      while true do
+        local nl = buffer:find("\n", pos, true)
+        if not nl then
+          break
         end
-        buffer = buffer .. data
-        local pos = 1
-        while true do
-          local nl = buffer:find("\n", pos, true)
-          if not nl then
-            break
-          end
-          consume(buffer:sub(pos, nl - 1))
-          pos = nl + 1
-        end
-        buffer = buffer:sub(pos)
-      end,
-    })
-    :wait()
-  if res.code ~= 0 and res.code ~= 1 then -- 1: nothing matched
-    return nil
-  end
-  if buffer ~= "" then
-    consume(buffer)
-  end
-  return rank.top(vim.tbl_values(best), limit)
+        consume(buffer:sub(pos, nl - 1))
+        pos = nl + 1
+      end
+      buffer = buffer:sub(pos)
+    end,
+  }, function(res)
+    vim.schedule(function()
+      if res.code ~= 0 and res.code ~= 1 then -- 1: nothing matched
+        cb(nil)
+        return
+      end
+      if buffer ~= "" then
+        consume(buffer)
+      end
+      cb(rank.top(vim.tbl_values(best), limit))
+    end)
+  end)
 end
 
---- Entry-name hits for a query over the given slugs (synchronous). Nothing but the hits is kept
+--- Entry-name hits for a query over the given slugs, without blocking. Nothing but the hits is kept
 --- afterwards. Without ripgrep (and for the folders of config `sources`, which have no entries.tsv)
 --- the docs are read through store.entries one at a time, which keeps a bounded number of them.
+--- `cb(hits)` runs on the main loop (at once when there is nothing to run or no ripgrep).
 --- @param query string
 --- @param slugs string[] ordered, most relevant first
 --- @param opts { limit?: integer }|nil
---- @return DevDocsHit[]
-function M.entries(query, slugs, opts)
+--- @param cb fun(hits: DevDocsHit[])
+--- @return vim.SystemObj|nil proc
+function M.entries_async(query, slugs, opts, cb)
   if query == "" then
-    return {}
+    vim.schedule(function()
+      cb {}
+    end)
+    return nil
   end
   local limit = (opts or {}).limit or 50
   local tier = {}
@@ -183,15 +194,27 @@ function M.entries(query, slugs, opts)
       table.insert(store.is_local(slug) and other or plain, slug)
     end
   end
-  local hits = ranked({ query }, plain, tier, limit, 20)
-  if not hits then
-    hits, other = {}, vim.tbl_filter(store.is_installed, slugs)
-  end
-  for _, slug in ipairs(other) do
-    local source = { slug = slug, entries = store.entries(slug), tier = tier[slug] }
-    vim.list_extend(hits, rank.lookup({ query }, { source }, { limit = limit, min_score = 20 }))
-  end
-  return rank.top(hits, limit)
+  return ranked_async({ query }, plain, tier, limit, 20, function(hits)
+    if not hits then
+      hits, other = {}, vim.tbl_filter(store.is_installed, slugs)
+    end
+    for _, slug in ipairs(other) do
+      local source = { slug = slug, entries = store.entries(slug), tier = tier[slug] }
+      vim.list_extend(hits, rank.lookup({ query }, { source }, { limit = limit, min_score = 20 }))
+    end
+    cb(rank.top(hits, limit))
+  end)
+end
+
+--- Entry-name hits for a query over the given slugs (synchronous: waits for entries_async).
+--- @param query string
+--- @param slugs string[] ordered, most relevant first
+--- @param opts { limit?: integer }|nil
+--- @return DevDocsHit[]
+function M.entries(query, slugs, opts)
+  return require("devdocs.sync").await(function(done) -- client-only
+    M.entries_async(query, slugs, opts, done)
+  end)
 end
 
 --- The entries of `slugs` that rank.lookup would rank for the candidate names `cands`, best first: what
@@ -199,12 +222,14 @@ end
 --- Lua tables (an entry table, its name and its normalized name are 0.5 KB each of the heap: openjdk's
 --- 50 000 entries stay as ~25 MB of resident memory in Neovim after the window is gone). Docs with no
 --- entries.tsv (config `sources`) and a box without ripgrep take the tables.
+--- `cb(hits, docs)`: docs is how many of `slugs` are installed (0: there is nothing to look in).
 --- @param cands string[] most specific first
 --- @param slugs string[] ordered, most relevant first
 --- @param tiers table<string, integer>|nil slug -> tier (default 2)
 --- @param opts { limit?: integer, min_score?: number }|nil
---- @return DevDocsHit[] hits, integer docs how many of `slugs` are installed (0: there is nothing to look in)
-function M.lookup(cands, slugs, tiers, opts)
+--- @param cb fun(hits: DevDocsHit[], docs: integer)
+--- @return vim.SystemObj|nil proc
+function M.lookup_async(cands, slugs, tiers, opts, cb)
   opts = opts or {}
   local limit, min_score = opts.limit or 25, opts.min_score or 30
   local tier, plain, other, docs = {}, {}, {}, 0
@@ -215,14 +240,27 @@ function M.lookup(cands, slugs, tiers, opts)
       table.insert(store.is_local(slug) and other or plain, slug)
     end
   end
-  local hits = ranked(cands, plain, tier, limit, min_score)
-  if not hits then
-    hits, other = {}, vim.tbl_filter(store.is_installed, slugs)
-  end
-  if #other > 0 then
-    vim.list_extend(hits, rank.lookup(cands, index.sources(other, tier), { limit = limit, min_score = min_score }))
-  end
-  return rank.top(hits, limit), docs
+  return ranked_async(cands, plain, tier, limit, min_score, function(hits)
+    if not hits then
+      hits, other = {}, vim.tbl_filter(store.is_installed, slugs)
+    end
+    if #other > 0 then
+      vim.list_extend(hits, rank.lookup(cands, index.sources(other, tier), { limit = limit, min_score = min_score }))
+    end
+    cb(rank.top(hits, limit), docs)
+  end)
+end
+
+--- lookup_async, waiting for the answer (the editor's lookups: keystroke paths that need a value now).
+--- @param cands string[] most specific first
+--- @param slugs string[]
+--- @param tiers table<string, integer>|nil
+--- @param opts { limit?: integer, min_score?: number }|nil
+--- @return DevDocsHit[] hits, integer docs
+function M.lookup(cands, slugs, tiers, opts)
+  return require("devdocs.sync").await(function(done) -- client-only
+    M.lookup_async(cands, slugs, tiers, opts, done)
+  end)
 end
 
 --- @param cmd string[]
@@ -243,7 +281,7 @@ end
 --- kill a superseded search.
 --- @param query string
 --- @param slugs string[] ordered, most relevant first
---- @param opts { max_results?: integer, regex?: boolean, rg?: string }|nil
+--- @param opts { max_results?: integer, regex?: boolean, rg?: string, threads?: integer }|nil  threads = 1 runs `rg -j1` (deterministic order for specs)
 --- @param cb fun(hits: DevDocsGrepHit[], err: string|nil)
 --- @return vim.SystemObj|nil
 function M.grep(query, slugs, opts, cb)
@@ -272,6 +310,9 @@ function M.grep(query, slugs, opts, cb)
     "-g",
     "*.md",
   }
+  if opts.threads then
+    vim.list_extend(cmd, { "-j", tostring(opts.threads) })
+  end
   if not opts.regex then
     cmd[#cmd + 1] = "--fixed-strings"
   end
