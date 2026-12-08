@@ -7,7 +7,7 @@ local config = require "devdocs.config"
 local uv = vim.uv
 
 describe("svc has no head-of-line blocking", function()
-  it("a 1.5 s job in client A: client B's ping p99 stays under 50 ms", function()
+  it("a 1.5 s job in client A: client B's pings stay under 50 ms (p99) and 100 ms (max)", function()
     local fx = support.install_fixtures()
     local env = lib.env()
     env.data = fx.data
@@ -46,6 +46,7 @@ describe("svc has no head-of-line blocking", function()
       table.sort(lat)
       local p99 = lat[math.max(1, math.ceil(#lat * 0.99))]
       ok(p99 < 50, ("ping p99 %.1f ms (max %.1f)"):format(p99, lat[#lat]))
+      ok(lat[#lat] < 100, ("the slowest ping %.1f ms: something held the service's loop"):format(lat[#lat]))
       local _, st = lib.request(b, "stats", {})
       eq(0, st.slow, "no handler held the service's loop for 20 ms")
     end, env)
