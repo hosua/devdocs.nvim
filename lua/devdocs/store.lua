@@ -504,6 +504,15 @@ end
 --- service answers another client's ping in about this time (the budget is 20 ms; chunks are 2).
 M.SLICE_MS = 2
 
+--- Give the event loop a turn, then run `fn`. NOT `vim.schedule(fn)`: a callback that re-schedules itself
+--- is drained from the same queue without going back to libuv, so timers, sockets and RPC wait for the
+--- whole chain (measured: a 5 ms timer saw an 85 ms gap across 47 two-millisecond `vim.schedule` slices).
+--- A 0 ms timer goes through libuv's poll between slices.
+--- @param fn fun()
+function M.yield(fn)
+  vim.defer_fn(fn, 0)
+end
+
 --- scan_entries without holding the loop: the file is read without blocking and the lines are handed to
 --- `fn(name, path, type)` in slices of SLICE_MS, each followed by a vim.schedule. `done(err)` at the end.
 --- @param slug string
@@ -520,7 +529,7 @@ function M.scan_entries_async(slug, fn, done)
         fn(e.name, e.path, e.type or "")
         i = i + 1
         if i % 64 == 0 and (vim.uv.hrtime() - t0) / 1e6 >= M.SLICE_MS then
-          vim.schedule(step)
+          M.yield(step)
           return
         end
       end
@@ -550,7 +559,7 @@ function M.scan_entries_async(slug, fn, done)
         pos = nl + 1
         count = count + 1
         if count % 64 == 0 and (vim.uv.hrtime() - t0) / 1e6 >= M.SLICE_MS then
-          vim.schedule(step)
+          M.yield(step)
           return
         end
       end

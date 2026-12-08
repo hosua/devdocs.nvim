@@ -124,10 +124,10 @@ describe("chunked reads", function()
     local slices = 0
     local saved = store.SLICE_MS
     store.SLICE_MS = 0 -- every 64 entries is a slice: the chunking is what is under test
-    local sched = vim.schedule
-    vim.schedule = function(fn)
+    local defer = vim.defer_fn
+    vim.defer_fn = function(fn, ms)
       slices = slices + 1
-      return sched(fn)
+      return defer(fn, ms)
     end
     store.scan_entries_async("many", function(name, path, typ)
       seen[#seen + 1] = name .. "|" .. path .. "|" .. typ
@@ -138,7 +138,7 @@ describe("chunked reads", function()
     ok(vim.wait(10000, function()
       return finished
     end, 1))
-    vim.schedule = sched
+    vim.defer_fn = defer
     store.SLICE_MS = saved
     eq(20000, #seen)
     eq("n1|p/1|T", seen[1])
