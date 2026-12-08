@@ -7,7 +7,6 @@
 --- viewer (ui/viewer.lua), which calls `M.open` first and falls back when it returns false.
 local config = require "devdocs.config"
 local core = require "devdocs.ui.core"
-local glossary = require "devdocs.ui.glossary"
 local index = require "devdocs.index"
 local local_source = require "devdocs.local_source"
 local paths = require "devdocs.paths"
@@ -52,79 +51,40 @@ end
 
 -- ---------------------------------------------------------------- data for the app (pure given the docs)
 
---- The doc's index for the Tree: type groups holding entry leaves `e<i>` (a doc with at most one
---- type lists the entries directly). Only the group that holds `path` starts open.
+--- The doc to index, as the app is told of it: what to read, not the index. The app reads
+--- entries.tsv and meta.json itself and builds the tree (opentui/doc_index.ts): the 50 000 entries of
+--- openjdk used to be scanned here, sent as a tree and a copy of every entry, and kept in three heaps.
+--- A local source has no files: its entries go over as the text of an entries.tsv.
 --- @param slug string
---- @param path string|nil the page on screen
---- @return { slug: string, name: string, tree: table[], entries: { path: string, name: string }[] }
+--- @param path string|nil the page on screen: the group that holds it starts open
+--- @return { slug: string, name: string, source: table }
 function M.doc(slug, path)
-  local meta = store.meta_full(slug) or {}
-  -- The entries are scanned once into per-type arrays of names and paths (no table per entry, nothing
-  -- cached): the glossary's order (meta.types, then first seen, "Other" last) without its entry tables.
-  local by_name, groups = {}, {}
-  local function group(name)
-    local g = by_name[name]
-    if not g then
-      g = { name = name, names = {}, paths = {} }
-      by_name[name] = g
-      groups[#groups + 1] = g
+  local name = (store.meta(slug) or {}).name or slug
+  if store.is_local(slug) then
+    local types = {}
+    for _, t in ipairs((store.meta_full(slug) or {}).types or {}) do
+      types[#types + 1] = t.name or ""
     end
-    return g
+    local rows = {}
+    for _, e in ipairs(store.entries(slug)) do
+      -- a tab or a newline in a name would cut the line: the index shows them as spaces
+      rows[#rows + 1] = { (e.name:gsub("[\t\r\n]", " ")), (e.path:gsub("[\t\r\n]", " ")), e.type or "" }
+    end
+    local lines = {}
+    for i, r in ipairs(rows) do
+      lines[i] = table.concat(r, "\t")
+    end
+    return {
+      slug = slug,
+      name = name,
+      source = { tsv = table.concat(lines, "\n"), types = types, open = path },
+    }
   end
-  for _, t in ipairs(meta.types or {}) do
-    if t.name and t.name ~= "" and t.name ~= glossary.OTHER then
-      group(t.name)
-    end
-  end
-  -- the group that starts open holds `path`: the first entry with that path, else the first entry of
-  -- the same page (index.entry_for_path)
-  local page = path and paths.split_fragment(path)
-  local page_hash = page and (page .. "#")
-  local exact, same_page
-  store.scan_entries(slug, function(name, p, typ)
-    local g = group(typ ~= "" and typ or glossary.OTHER)
-    local n = #g.names + 1
-    g.names[n], g.paths[n] = name, p
-    if path and not exact then
-      if p == path then
-        exact = g
-      elseif not same_page and (p == page or p:find(page_hash, 1, true) == 1) then
-        same_page = g
-      end
-    end
-  end)
-  local at = exact or same_page
-  local out, other = {}, nil
-  for _, g in ipairs(groups) do
-    if g.name == glossary.OTHER then
-      other = g
-    else
-      out[#out + 1] = g
-    end
-  end
-  out[#out + 1] = other
-  local flat, wire, i = {}, {}, 0
-  local function leaves_of(g)
-    local leaves = {}
-    for k = 1, #g.names do
-      i = i + 1
-      flat[i] = { path = g.paths[k], name = g.names[k] }
-      leaves[k] = { id = "e" .. (i - 1), label = g.names[k] }
-    end
-    return leaves
-  end
-  for k, g in ipairs(out) do
-    if #g.names > 0 then
-      local leaves = leaves_of(g)
-      if #out <= 1 then
-        vim.list_extend(wire, leaves)
-      else
-        wire[#wire + 1] =
-          { id = "g" .. k, label = g.name, hint = tostring(#g.names), children = leaves, expanded = (g == at) or nil }
-      end
-    end
-  end
-  return { slug = slug, name = meta.name or slug, tree = wire, entries = flat }
+  return {
+    slug = slug,
+    name = name,
+    source = { entries = paths.entries_file(slug), meta = paths.meta_file(slug), open = path },
+  }
 end
 
 --- The `<!-- type: function -->` line under a page's title is for the index, not the reader.

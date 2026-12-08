@@ -49,19 +49,30 @@ local function pattern(q)
   return "^[^\\t]*" .. table.concat(parts, #q >= FUZZY_MIN and "[^\\t]*" or "")
 end
 
---- Entry-name hits of `slugs` for `query`, best first, found by one ripgrep over their entries.tsv
---- and scored line by line: no doc is parsed into Lua tables (all the newest docs are 2.7M entries,
---- 330 MB of them) and nothing is kept but the hits.
---- @param query string
+--- Entry-name hits of `slugs` for the candidate names `cands` (most specific first), best first, found
+--- by one ripgrep over their entries.tsv and scored line by line: no doc is parsed into Lua tables (all
+--- the newest docs are 2.7M entries, 330 MB of them) and nothing is kept but the hits. The same hits as
+--- rank.lookup(cands, index.sources(slugs, tier), { limit = limit, min_score = min_score }).
+--- @param cands string[]
 --- @param slugs string[] installed, not local
 --- @param tier table<string, integer>
 --- @param limit integer
+--- @param min_score number the lowest score a name may have against a candidate (before the tier bonus)
 --- @return DevDocsHit[]|nil hits, or nil when ripgrep cannot run
-local function ranked(query, slugs, tier, limit)
+local function ranked(cands, slugs, tier, limit, min_score)
   local rg = config.get().search.rg
-  local q = rank.normalize(query)
-  if q == "" or vim.fn.executable(rg) ~= 1 then
+  if vim.fn.executable(rg) ~= 1 then
     return nil
+  end
+  local queries = {}
+  for ci, cand in ipairs(cands) do
+    local q = rank.normalize(cand)
+    if q ~= "" then
+      queries[#queries + 1] = { ci = ci, cand = cand, q = q }
+    end
+  end
+  if #queries == 0 or #slugs == 0 then
+    return {}
   end
   local cmd = {
     rg,
@@ -73,15 +84,15 @@ local function ranked(query, slugs, tier, limit)
     "--null",
     "--with-filename",
   }
-  vim.list_extend(cmd, { "-e", pattern(q), "--" })
+  for _, qr in ipairs(queries) do
+    vim.list_extend(cmd, { "-e", pattern(qr.q) })
+  end
+  cmd[#cmd + 1] = "--"
   local slug_of = {}
   for _, slug in ipairs(slugs) do
     local file = paths.entries_file(slug)
     slug_of[file] = slug
     cmd[#cmd + 1] = file
-  end
-  if #slugs == 0 then
-    return {}
   end
   local best, buffer, kept, floor = {}, "", 0, -math.huge
   -- keep the best `limit` hits once there are a few thousand: a short query scores a hundred
@@ -98,15 +109,22 @@ local function ranked(query, slugs, tier, limit)
   local function consume(text)
     local file, name, path, typ = text:match "^([^%z]+)%z([^\t]*)\t([^\t]*)\t?(.*)$"
     local slug = file and slug_of[file]
-    local score = slug and rank.score_name(name, query)
-    if score and score >= 20 then
-      score = score + (rank.TIER_BONUS[tier[slug]] or 0)
-      local key = slug .. "\0" .. path .. "\0" .. name
-      if score >= floor and (not best[key] or best[key].score < score) then
-        kept = best[key] and kept or kept + 1
-        best[key] = { slug = slug, entry = { name = name, path = path, type = typ }, score = score, candidate = 1 }
-        if kept >= limit + 2000 then
-          prune()
+    if not slug then
+      return
+    end
+    local key = slug .. "\0" .. path .. "\0" .. name
+    for _, qr in ipairs(queries) do
+      local score = rank.score_name(name, qr.cand)
+      if score and score >= min_score then
+        -- earlier candidates are more specific: a hit on them is worth more
+        score = score + (rank.TIER_BONUS[tier[slug]] or 0) - (qr.ci - 1) * 5
+        if score >= floor and (not best[key] or best[key].score < score) then
+          kept = best[key] and kept or kept + 1
+          best[key] =
+            { slug = slug, entry = { name = name, path = path, type = typ }, score = score, candidate = qr.ci }
+          if kept >= limit + 2000 then
+            prune()
+          end
         end
       end
     end
@@ -165,7 +183,7 @@ function M.entries(query, slugs, opts)
       table.insert(store.is_local(slug) and other or plain, slug)
     end
   end
-  local hits = ranked(query, plain, tier, limit)
+  local hits = ranked({ query }, plain, tier, limit, 20)
   if not hits then
     hits, other = {}, vim.tbl_filter(store.is_installed, slugs)
   end
@@ -174,6 +192,37 @@ function M.entries(query, slugs, opts)
     vim.list_extend(hits, rank.lookup({ query }, { source }, { limit = limit, min_score = 20 }))
   end
   return rank.top(hits, limit)
+end
+
+--- The entries of `slugs` that rank.lookup would rank for the candidate names `cands`, best first: what
+--- `rank.lookup(cands, index.sources(slugs, tiers), opts)` returns, found without parsing the docs into
+--- Lua tables (an entry table, its name and its normalized name are 0.5 KB each of the heap: openjdk's
+--- 50 000 entries stay as ~25 MB of resident memory in Neovim after the window is gone). Docs with no
+--- entries.tsv (config `sources`) and a box without ripgrep take the tables.
+--- @param cands string[] most specific first
+--- @param slugs string[] ordered, most relevant first
+--- @param tiers table<string, integer>|nil slug -> tier (default 2)
+--- @param opts { limit?: integer, min_score?: number }|nil
+--- @return DevDocsHit[] hits, integer docs how many of `slugs` are installed (0: there is nothing to look in)
+function M.lookup(cands, slugs, tiers, opts)
+  opts = opts or {}
+  local limit, min_score = opts.limit or 25, opts.min_score or 30
+  local tier, plain, other, docs = {}, {}, {}, 0
+  for _, slug in ipairs(slugs) do
+    if store.is_installed(slug) then
+      docs = docs + 1
+      tier[slug] = tiers and tiers[slug] or 2
+      table.insert(store.is_local(slug) and other or plain, slug)
+    end
+  end
+  local hits = ranked(cands, plain, tier, limit, min_score)
+  if not hits then
+    hits, other = {}, vim.tbl_filter(store.is_installed, slugs)
+  end
+  if #other > 0 then
+    vim.list_extend(hits, rank.lookup(cands, index.sources(other, tier), { limit = limit, min_score = min_score }))
+  end
+  return rank.top(hits, limit), docs
 end
 
 --- @param cmd string[]

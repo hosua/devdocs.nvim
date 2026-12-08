@@ -405,6 +405,77 @@ function M.scan_entries(slug, fn)
   end
 end
 
+--- The start of the line that holds byte `at` of `content`.
+local function line_start(content, at)
+  while at > 1 and content:byte(at - 1) ~= 10 do
+    at = at - 1
+  end
+  return at
+end
+
+--- The entry of a doc whose path field is `path` (`exact`), or whose path is `path` or `path#...`
+--- (`page`: the entries of one page), the first in file order: found in the text of entries.tsv with
+--- plain finds, nothing parsed and nothing cached (the window of a 50 000 entry doc asks once a page).
+--- @param content string
+--- @param path string
+--- @param exact boolean
+--- @return DevDocsEntry|nil
+local function find_in_tsv(content, path, exact)
+  local needle = "\t" .. path
+  local from = 1
+  while true do
+    local at = content:find(needle, from, true)
+    if not at then
+      return nil
+    end
+    local after = content:byte(at + #needle)
+    -- the path field ends at a tab, a newline or the end; a page also at the "#" of a fragment
+    local ends = after == nil or after == 9 or after == 10 or (not exact and after == 35)
+    if ends then
+      local ls = line_start(content, at)
+      -- the match must be the second field: the line's first tab is the one in front of it
+      if content:find("\t", ls, true) == at then
+        local nl = content:find("\n", at, true) or (#content + 1)
+        local typ_at = content:find("\t", at + 1, true)
+        return {
+          name = content:sub(ls, at - 1),
+          path = content:sub(at + 1, math.min(typ_at or nl, nl) - 1),
+          type = (typ_at and typ_at < nl) and content:sub(typ_at + 1, nl - 1) or "",
+        }
+      end
+    end
+    from = at + 1
+  end
+end
+
+--- The entry of `slug` whose path is exactly `path`, else the first one on the same page. Reads what
+--- is cached; otherwise looks in the file without building the doc's entry tables (50 000 of them are
+--- 17 MB of Lua heap that the allocator keeps).
+--- @param slug string
+--- @param path string
+--- @return DevDocsEntry|nil
+function M.find_entry(slug, path)
+  local entries = cache.entries[slug] or require("devdocs.local_source").entries(slug)
+  local page = paths.split_fragment(path)
+  if entries then
+    local same_page
+    for _, e in ipairs(entries) do
+      if e.path == path then
+        return e
+      end
+      if not same_page and paths.split_fragment(e.path) == page then
+        same_page = e
+      end
+    end
+    return same_page
+  end
+  local content = M.read_file(paths.entries_file(slug))
+  if not content then
+    return nil
+  end
+  return find_in_tsv(content, path, true) or find_in_tsv(content, page, false)
+end
+
 --- Normalized entry names of a doc, index-aligned with entries(slug). Cached.
 --- @param slug string
 --- @return string[]

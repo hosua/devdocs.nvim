@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+import { listOf } from "./doc_index.ts";
 import { back, canBack, canForward, entryIndex, forward, HISTORY_CHARS, neighbour, type Page, PAGE_KEYS, panes, start, textWidth, visit } from "./viewer_model.ts";
 
 const page = (path: string): Page => ({ slug: "d", path, title: path, md: `# ${path}` });
-const entries = ["a", "b#x", "b#y", "c"].map((path) => ({ path, name: path }));
+const entries = listOf(["a", "b#x", "b#y", "c"].map((path) => ({ path, name: path })));
 
 describe("trail", () => {
   test("visit, back and forward keep the page and where it was scrolled", () => {

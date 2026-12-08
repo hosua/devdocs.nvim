@@ -2,10 +2,10 @@ local classify = require "devdocs.classify"
 local config = require "devdocs.config"
 local detect = require "devdocs.detect"
 local explain = require "devdocs.explain"
-local index = require "devdocs.index"
 local lookup = require "devdocs.lookup"
 local picker = require "devdocs.ui.picker"
 local rank = require "devdocs.rank"
+local search = require "devdocs.search"
 local symbols = require "devdocs.symbols"
 local viewer = require "devdocs.ui.viewer"
 
@@ -32,8 +32,7 @@ local function scenario(o, fn)
     candidates = symbols.candidates,
     buffer = detect.buffer,
     order = detect.lookup_order,
-    sources = index.sources,
-    rlookup = rank.lookup,
+    slookup = search.lookup,
     decisive = rank.decisive,
     vopen = viewer.open,
     pick = picker.pick_hits,
@@ -69,12 +68,9 @@ local function scenario(o, fn)
   detect.lookup_order = function()
     return { "lua~5.4" }, { ["lua~5.4"] = 1 }
   end
-  index.sources = function()
+  search.lookup = function()
     calls.docs = calls.docs + 1
-    return o.sources == 0 and {} or { {} }
-  end
-  rank.lookup = function()
-    return o.hits or {}
+    return o.hits or {}, o.sources == 0 and 0 or 1
   end
   rank.decisive = function()
     return o.decisive ~= false
@@ -120,8 +116,7 @@ local function scenario(o, fn)
   symbols.candidates = saved.candidates
   detect.buffer = saved.buffer
   detect.lookup_order = saved.order
-  index.sources = saved.sources
-  rank.lookup = saved.rlookup
+  search.lookup = saved.slookup
   rank.decisive = saved.decisive
   viewer.open = saved.vopen
   picker.pick_hits = saved.pick
@@ -707,9 +702,8 @@ describe("lookup.open without an entry (the index)", function()
       newest = detect.newest_slugs,
       select = vim.ui.select,
       notify = vim.notify,
-      lookup = rank.lookup,
+      lookup = search.lookup,
       decisive = rank.decisive,
-      sources = index.sources,
       installed = store.installed,
     }
     viewer.open_index = function(slug, opts)
@@ -737,14 +731,11 @@ describe("lookup.open without an entry (the index)", function()
     vim.notify = function(msg, level)
       table.insert(calls.notify, { msg = msg, level = level })
     end
-    rank.lookup = function()
-      return { { slug = "lua~5.4", entry = { name = "assert()", path = "index#pdf-assert" } } }
+    search.lookup = function()
+      return { { slug = "lua~5.4", entry = { name = "assert()", path = "index#pdf-assert" } } }, 1
     end
     rank.decisive = function()
       return true
-    end
-    index.sources = function()
-      return {}
     end
     if o.installed then
       store.installed = function()
@@ -761,9 +752,8 @@ describe("lookup.open without an entry (the index)", function()
     detect.newest_slugs = saved.newest
     vim.ui.select = saved.select
     vim.notify = saved.notify
-    rank.lookup = saved.lookup
+    search.lookup = saved.lookup
     rank.decisive = saved.decisive
-    index.sources = saved.sources
     store.installed = saved.installed
     if not ok_run then
       error(err, 0)
