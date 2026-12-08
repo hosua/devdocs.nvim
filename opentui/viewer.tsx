@@ -19,7 +19,7 @@ import { type MdKey, MdView, type MdViewApi } from "opentui-nvim/mdview";
 import { Line } from "opentui-nvim/ui";
 import { Tree } from "opentui-nvim/tree";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { layout } from "./layout.ts";
+import { type Layout, layout } from "./layout.ts";
 import { pairRenderer } from "./pair.ts";
 import {
   back,
@@ -48,6 +48,11 @@ export interface ViewerArgs {
 }
 
 type Reply = { page?: Page; opened?: boolean; error?: string };
+
+/** How long the window is still after a page change before it collects garbage. */
+const GC_AFTER_MS = 400;
+/** Page changes after which the window collects even though keys are still arriving. */
+const GC_EVERY = 5;
 
 /** The tree window's legend, with its "quit" given back to the page: `q` and Esc leave the index. */
 const treeLegend = (items: readonly PriorityItem[]): PriorityItem[] =>
@@ -162,7 +167,33 @@ function Viewer({ args }: { args: ViewerArgs }) {
     () => (hasBlocks ? pairRenderer(renderer, { fg: tokens.fg, border: tokens.border }, truecolor) : undefined),
     [hasBlocks, renderer, tokens.fg, tokens.border, truecolor],
   );
-  const laid = (pageW: number) => layout(page.md, { width: textWidth(pageW), showOutput, blocks: hasBlocks });
+  // One layout per page, width and output toggle: it splits and joins the whole page, and every
+  // render of the window (a key, a legend, the focus) would otherwise do that again.
+  const laidFor = useRef<{ page: Page; width: number; showOutput: boolean; res: Layout } | null>(null);
+  const laid = (pageW: number): Layout => {
+    const width = textWidth(pageW);
+    const last = laidFor.current;
+    if (last && last.page === page && last.width === width && last.showOutput === showOutput) return last.res;
+    const res = layout(page.md, { width, showOutput, blocks: hasBlocks });
+    laidFor.current = { page, width, showOutput, res };
+    return res;
+  };
+
+  // Every page leaves the previous one's blocks and text behind as garbage that the runtime frees late
+  // and gives back later still (twenty pages with ] added 100 MB): collect once the window has been
+  // still for a moment after a page change, never while keys are still arriving.
+  // Held down, ] never leaves that moment: every GC_EVERY pages it collects anyway.
+  const pagesSinceGc = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page change is the trigger
+  useEffect(() => {
+    const collect = () => {
+      pagesSinceGc.current = 0;
+      Bun.gc(true);
+    };
+    if (++pagesSinceGc.current >= GC_EVERY) return collect();
+    const t = setTimeout(collect, GC_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [page]);
 
   const treeSpec = useMemo(
     () => ({ kind: "tree" as const, id: "devdocs.index", rows: doc.tree, search: true, has_on_select: true, select_desc: "open" }),

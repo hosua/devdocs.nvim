@@ -99,6 +99,51 @@ function M.strip_marker(lines)
   return out
 end
 
+--- The lines of a page cut at the last whole line that keeps them under `max_bytes`, with a note
+--- saying so; a fenced block that the cut falls in is closed first. Pure.
+--- @param lines string[]
+--- @param max_bytes integer 0 or less: no limit
+--- @return string[] lines, { shown: integer, total: integer }|nil cut
+function M.limit(lines, max_bytes)
+  if max_bytes <= 0 then
+    return lines
+  end
+  local total = 0
+  for _, l in ipairs(lines) do
+    total = total + #l + 1
+  end
+  if total <= max_bytes then
+    return lines
+  end
+  local out, bytes, fence = {}, 0, nil
+  for _, l in ipairs(lines) do
+    if bytes + #l + 1 > max_bytes then
+      break
+    end
+    bytes = bytes + #l + 1
+    out[#out + 1] = l
+    local f = l:gsub("^%s+", ""):match "^(````?)"
+    if fence then
+      if f and l:gsub("^%s+", ""):match("^" .. fence .. "%s*$") then
+        fence = nil
+      end
+    elseif f then
+      fence = f
+    end
+  end
+  if fence then
+    out[#out + 1] = fence
+  end
+  local function size(n)
+    return n >= 1048576 and ("%.1f MB"):format(n / 1048576) or ("%d KB"):format(math.floor(n / 1024))
+  end
+  vim.list_extend(out, {
+    "",
+    ("> The page goes on: %s of %s are shown. `e` opens all of it in a buffer."):format(size(bytes), size(total)),
+  })
+  return out, { shown = bytes, total = total }
+end
+
 --- A page as the app shows it: the whole page for a local doc (its pages are short and carry their
 --- examples), the entry's slice for a DevDocs page (the whole page without a fragment).
 --- @param slug string
@@ -123,13 +168,17 @@ function M.page(slug, path)
   if is_local then
     lines = M.strip_marker(lines)
   end
+  local name = entry and entry.name or index.title(lines)
+  local cut
+  lines, cut = M.limit(lines, config.get().view.max_page_kb * 1024)
   return {
     slug = slug,
     path = path,
     title = index.breadcrumb(slug, entry),
     md = table.concat(lines, "\n"),
     web = not is_local or nil,
-    name = entry and entry.name or index.title(lines),
+    name = name,
+    cut = cut,
   }
 end
 
@@ -379,6 +428,8 @@ function M.open(view)
       if current and current.handle == handle then
         current = nil
       end
+      -- the entries and anchors this window read are not needed once it is gone
+      vim.schedule(store.release)
     end,
   }
   current = { handle = handle, shown = shown }

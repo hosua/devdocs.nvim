@@ -52,6 +52,9 @@ function M.spec(slug, opts)
     select_desc = "open",
     keys = model.keys(opts.on_back ~= nil),
     start = start,
+    on_close = function()
+      vim.schedule(store.release)
+    end,
     on_select = function(row, ctx)
       if not row.data then
         return

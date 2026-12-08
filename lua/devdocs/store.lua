@@ -14,6 +14,19 @@ M.VERSIONS = { state = 1, meta = 1, anchors = 1, projects = 1 }
 local cache = { meta = {}, entries = {}, names = {}, anchors = {}, installed = nil, state = nil }
 local subscribers = {}
 
+-- Per-doc data is the part of the cache that grows with what the user opens: entries.tsv parsed
+-- into tables (about 0.5 KB an entry: ansible's 11k entries are 6 MB, openjdk's 50k about 25 MB)
+-- and the decoded anchors of single pages. Both are bounded, and `release()` drops them when a
+-- window closes, so a long session does not keep every doc it ever showed.
+--- Entries (summed over the cached docs) the cache may hold: room for the biggest doc (50k) and a
+--- few small ones. The doc asked for last is always kept, even when it alone is over the budget.
+M.ENTRIES_BUDGET = 60000
+--- Decoded pages of anchors kept: the page on screen, its neighbours, and a few steps of history.
+M.ANCHOR_PAGES = 16
+
+local lru = { order = {}, total = 0 }
+local anchor_pages = { order = {}, map = {} }
+
 --- Call `fn` whenever installed docs or state change (detect.lua drops its
 --- per-buffer profiles then).
 --- @param fn fun()
@@ -33,12 +46,78 @@ function M.invalidate(slug)
   require("devdocs.local_source").reset()
   if slug then
     cache.meta[slug], cache.entries[slug], cache.names[slug], cache.anchors[slug] = nil, nil, nil, nil
+    M.forget_pages(slug)
+    M.forget_entries(slug)
   else
     cache = { meta = {}, entries = {}, names = {}, anchors = {}, installed = nil, state = nil }
+    M.release()
   end
   cache.installed = nil
   cache.state = nil
   notify_subscribers()
+end
+
+--- Mark `slug`'s entries as the most recently used and evict the oldest docs while the cached
+--- entries exceed ENTRIES_BUDGET.
+--- @param slug string
+function M.touch_entries(slug)
+  for i, s in ipairs(lru.order) do
+    if s == slug then
+      table.remove(lru.order, i)
+      break
+    end
+  end
+  lru.order[#lru.order + 1] = slug
+  local total = 0
+  for _, s in ipairs(lru.order) do
+    total = total + #(cache.entries[s] or {})
+  end
+  while total > M.ENTRIES_BUDGET and #lru.order > 1 do
+    local old = table.remove(lru.order, 1)
+    total = total - #(cache.entries[old] or {})
+    cache.entries[old], cache.names[old] = nil, nil
+  end
+  lru.total = total
+end
+
+--- @param slug string
+function M.forget_entries(slug)
+  for i, s in ipairs(lru.order) do
+    if s == slug then
+      table.remove(lru.order, i)
+      break
+    end
+  end
+  cache.entries[slug], cache.names[slug] = nil, nil
+end
+
+--- Entries cached now, summed over the docs (for tests and :checkhealth).
+--- @return integer
+function M.cached_entries()
+  return lru.total
+end
+
+--- @param slug string
+function M.forget_pages(slug)
+  local keep = {}
+  for _, key in ipairs(anchor_pages.order) do
+    if vim.startswith(key, slug .. "\0") then
+      anchor_pages.map[key] = nil
+    else
+      keep[#keep + 1] = key
+    end
+  end
+  anchor_pages.order = keep
+end
+
+--- Drop what a closed window no longer needs: the parsed entries, their normalized names and the
+--- decoded anchor pages of every doc. meta, the installed list and the state stay (small, and asked
+--- for on every buffer). The next window reads what it needs again, one doc at a time.
+function M.release()
+  cache.entries, cache.names, cache.anchors = {}, {}, {}
+  lru = { order = {}, total = 0 }
+  anchor_pages = { order = {}, map = {} }
+  collectgarbage "collect"
 end
 
 --- @param file string
@@ -251,11 +330,13 @@ end
 --- @return DevDocsEntry[] entries
 function M.entries(slug)
   if cache.entries[slug] then
+    M.touch_entries(slug)
     return cache.entries[slug]
   end
   local lentries = require("devdocs.local_source").entries(slug)
   if lentries then
     cache.entries[slug] = lentries
+    M.touch_entries(slug)
     return lentries
   end
   local content = M.read_file(paths.entries_file(slug)) or ""
@@ -269,6 +350,7 @@ function M.entries(slug)
     end
   end
   cache.entries[slug] = out
+  M.touch_entries(slug)
   return out
 end
 
@@ -292,14 +374,70 @@ function M.encode_entries(entries)
   return table.concat(lines, "\n") .. "\n"
 end
 
+--- Every page's anchors of a doc, decoded whole and NOT cached: anchors.json of a big doc is
+--- tens of MB (ansible's: 37 MB, half a million anchors, about 100 MB as Lua tables). Readers that
+--- need one page use page_anchors().
 --- @param slug string
 --- @return table<string, table<string, integer>> page -> fragment -> 1-based line
 function M.anchors(slug)
-  if cache.anchors[slug] == nil then
-    local rec = M.read_json(paths.anchors_file(slug))
-    cache.anchors[slug] = rec and rec.pages or {}
+  local rec = M.read_json(paths.anchors_file(slug))
+  return rec and rec.pages or {}
+end
+
+--- The object of one page in the raw text of anchors.json, decoded; nil when the page has no
+--- entry. The writer (write_json) encodes keys the way vim.json.encode does, so the page's key is
+--- looked up as that text, and a hit must follow `{` or `,` (a key, not a string inside one).
+--- @param raw string
+--- @param page string
+--- @return table<string, integer>|nil
+local function slice_page(raw, page)
+  local needle = vim.json.encode(page) .. ":{"
+  local from = 1
+  while true do
+    local at = raw:find(needle, from, true)
+    if not at then
+      return nil
+    end
+    local prev = at > 1 and raw:byte(at - 1) or nil
+    if prev == 123 or prev == 44 then -- "{" or ","
+      local open = at + #needle - 1
+      local close = open
+      while true do
+        close = raw:find("}", close + 1, true)
+        if not close then
+          return nil
+        end
+        -- the values are numbers: the first "}" that makes valid JSON ends the page
+        local ok, tbl = pcall(vim.json.decode, raw:sub(open, close))
+        if ok and type(tbl) == "table" then
+          return tbl
+        end
+      end
+    end
+    from = at + 1
   end
-  return cache.anchors[slug]
+end
+
+--- Fragment -> 1-based line for one page of a doc. Reads the doc's anchors.json once per page
+--- (not once per doc, and the file is not kept), keeps the last ANCHOR_PAGES pages decoded.
+--- @param slug string
+--- @param page string page path without fragment
+--- @return table<string, integer> anchors empty when the page has none
+function M.page_anchors(slug, page)
+  local key = slug .. "\0" .. page
+  local hit = anchor_pages.map[key]
+  if hit then
+    return hit
+  end
+  local raw = M.read_file(paths.anchors_file(slug))
+  local tbl = raw and slice_page(raw, page) or {}
+  raw = nil
+  anchor_pages.map[key] = tbl
+  anchor_pages.order[#anchor_pages.order + 1] = key
+  while #anchor_pages.order > M.ANCHOR_PAGES do
+    anchor_pages.map[table.remove(anchor_pages.order, 1)] = nil
+  end
+  return tbl
 end
 
 -- ---------------------------------------------------------------- recent
