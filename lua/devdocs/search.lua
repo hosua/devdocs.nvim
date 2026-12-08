@@ -83,21 +83,62 @@ local function ranked(query, slugs, tier, limit)
   if #slugs == 0 then
     return {}
   end
-  local res = vim.system(cmd, { text = true }):wait()
-  if res.code ~= 0 and res.code ~= 1 then -- 1: nothing matched
-    return nil
+  local best, buffer, kept, floor = {}, "", 0, -math.huge
+  -- keep the best `limit` hits once there are a few thousand: a short query scores a hundred
+  -- thousand lines, and nothing below the limit's last score can come back into the top
+  local function prune()
+    local top = rank.top(vim.tbl_values(best), limit)
+    best, kept = {}, 0
+    for _, h in ipairs(top) do
+      best[h.slug .. "\0" .. h.entry.path .. "\0" .. h.entry.name] = h
+      kept = kept + 1
+    end
+    floor = top[#top] and #top >= limit and top[#top].score or -math.huge
   end
-  local best = {}
-  for file, name, path, typ in (res.stdout or ""):gmatch "([^%z\n]+)%z([^\t\n]*)\t([^\t\n]*)\t?([^\n]*)" do
-    local slug = slug_of[file]
+  local function consume(text)
+    local file, name, path, typ = text:match "^([^%z]+)%z([^\t]*)\t([^\t]*)\t?(.*)$"
+    local slug = file and slug_of[file]
     local score = slug and rank.score_name(name, query)
     if score and score >= 20 then
       score = score + (rank.TIER_BONUS[tier[slug]] or 0)
       local key = slug .. "\0" .. path .. "\0" .. name
-      if not best[key] or best[key].score < score then
+      if score >= floor and (not best[key] or best[key].score < score) then
+        kept = best[key] and kept or kept + 1
         best[key] = { slug = slug, entry = { name = name, path = path, type = typ }, score = score, candidate = 1 }
+        if kept >= limit + 2000 then
+          prune()
+        end
       end
     end
+  end
+  -- Scored as it arrives: a short query matches a hundred thousand lines, 19 MB, and none of that
+  -- should exist at once.
+  local res = vim
+    .system(cmd, {
+      text = true,
+      stdout = function(_, data)
+        if not data then
+          return
+        end
+        buffer = buffer .. data
+        local pos = 1
+        while true do
+          local nl = buffer:find("\n", pos, true)
+          if not nl then
+            break
+          end
+          consume(buffer:sub(pos, nl - 1))
+          pos = nl + 1
+        end
+        buffer = buffer:sub(pos)
+      end,
+    })
+    :wait()
+  if res.code ~= 0 and res.code ~= 1 then -- 1: nothing matched
+    return nil
+  end
+  if buffer ~= "" then
+    consume(buffer)
   end
   return rank.top(vim.tbl_values(best), limit)
 end
