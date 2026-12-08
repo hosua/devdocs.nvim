@@ -217,12 +217,20 @@ end
 -- ---------------------------------------------------------------- cache on disk
 
 --- @return DevDocsDoc[]|nil docs, integer|nil fetched_at
+local memo -- { stamp, docs, at }: the decoded list, re-read when the file's mtime or size changed
 function M.cached()
-  local rec = store.read_json(paths.manifest_file())
+  local file = paths.manifest_file()
+  local stamp = store.stamp(file)
+  if memo and memo.file == file and memo.stamp == stamp then
+    return memo.docs, memo.at
+  end
+  local rec = store.read_json(file)
   if not rec or type(rec.docs) ~= "table" then
+    memo = nil
     return nil
   end
-  return M.normalize(rec.docs), rec.fetched_at
+  memo = { file = file, stamp = stamp, docs = M.normalize(rec.docs), at = rec.fetched_at }
+  return memo.docs, memo.at
 end
 
 --- @param now integer|nil

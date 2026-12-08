@@ -14,6 +14,19 @@ M.VERSIONS = { state = 1, meta = 1, anchors = 1, projects = 1 }
 local cache = { meta = {}, entries = {}, names = {}, anchors = {}, installed = nil, state = nil }
 local subscribers = {}
 
+--- A cheap fingerprint of a file (mtime with nanoseconds, size) that a cached record carries: every read
+--- of a cached record compares it, so a file written by another Neovim, a service or a worker
+--- is seen by the next call and never served stale. "missing" when there is no such file.
+--- @param file string
+--- @return string
+function M.stamp(file)
+  local st = vim.uv.fs_stat(file)
+  if not st then
+    return "missing"
+  end
+  return ("%d.%09d:%d"):format(st.mtime.sec, st.mtime.nsec, st.size)
+end
+
 -- Per-doc data is the part of the cache that grows with what the user opens: entries.tsv parsed
 -- into tables (about 0.5 KB an entry: ansible's 11k entries are 6 MB, openjdk's 50k about 25 MB)
 -- and the decoded anchors of single pages. Both are bounded, and `release()` drops them when a
@@ -224,15 +237,18 @@ end
 --- @return table state (never nil; a missing or corrupt file yields the defaults)
 --- @return string|nil err set when the file exists but could not be read
 function M.state()
-  if not cache.state then
-    local st, err = M.read_json(paths.state_file())
+  local file = paths.state_file()
+  local stamp = M.stamp(file)
+  if not cache.state or cache.state.stamp ~= stamp then
+    local st, err = M.read_json(file)
     if not st then
       -- a read error is not cached: the next call tries again
+      cache.state = nil
       return default_state(), err ~= "missing" and err or nil
     end
-    cache.state = vim.tbl_deep_extend("keep", st, default_state())
+    cache.state = { rec = vim.tbl_deep_extend("keep", st, default_state()), stamp = stamp }
   end
-  return vim.deepcopy(cache.state)
+  return vim.deepcopy(cache.state.rec)
 end
 
 --- Run `fn` holding the cross-instance "state" lock (state.json and
@@ -241,7 +257,7 @@ end
 --- @param fn fun(): T
 --- @return boolean ok, T|string result_or_err
 function M.with_state_lock(fn)
-  local ok, res = require("devdocs.lock").with("state", fn, 5000)
+  local ok, res = require("devdocs.lock").with("state", fn, 5000) -- client-only
   if not ok then
     return false, ("could not lock the devdocs state: %s"):format(tostring(res))
   end
@@ -267,26 +283,68 @@ function M.update_state(fn)
   return res[1], res[2]
 end
 
+--- update_state without waiting: the state lock is tried ONCE. `false, "busy: ..."` when another process
+--- holds it. The service's way (it never sleeps); `update_state_async` retries on a timer.
+--- @param fn fun(state: table): table
+--- @return boolean ok, string|nil err, boolean|nil busy
+function M.update_state_try(fn)
+  local locked, res = require("devdocs.lock").try_with("state", function()
+    cache.state = nil
+    local st = M.state()
+    return { M.write_json(paths.state_file(), fn(st), "state") }
+  end)
+  cache.state = nil
+  if not locked then
+    return false, ("could not lock the devdocs state: %s"):format(tostring(res)), true
+  end
+  notify_subscribers()
+  return res[1], res[2]
+end
+
+--- update_state that waits for the lock on a timer (every 10 ms, up to `timeout_ms`, default 5000)
+--- instead of sleeping: the editor, or the service, keeps running meanwhile. `cb(ok, err)` is called once.
+--- @param fn fun(state: table): table
+--- @param cb fun(ok: boolean, err: string|nil)
+--- @param timeout_ms integer|nil
+function M.update_state_async(fn, cb, timeout_ms)
+  local deadline = vim.uv.hrtime() + (timeout_ms or 5000) * 1e6
+  local function attempt()
+    local ok, err, busy = M.update_state_try(fn)
+    if busy and vim.uv.hrtime() < deadline then
+      vim.defer_fn(attempt, 10)
+      return
+    end
+    cb(ok, err)
+  end
+  attempt()
+end
+
 -- ---------------------------------------------------------------- meta / installed
 
 --- @param slug string
 --- @return table|nil meta
 function M.meta(slug)
-  if cache.meta[slug] == nil then
-    local lsrc = require "devdocs.local_source"
-    -- a local source (local_source.lua) has no meta.json: its meta is made from index.json
-    local meta = lsrc.meta(slug)
-    if not meta then
-      meta = M.read_json(paths.meta_file(slug))
-      -- `types` is 97% of a meta.json (2.7 of 2.75 MB over 832 docs, ~8 MB as Lua tables) and only the
-      -- glossary reads it: the cache keeps the small record, meta_full() reads the rest when it is wanted.
-      if meta then
-        meta.types = nil
-      end
-    end
-    cache.meta[slug] = meta or false
+  local lsrc = require "devdocs.local_source"
+  -- a local source (local_source.lua) has no meta.json: its meta is made from index.json, and it is
+  -- not cached here (another client's `sources` may not have it)
+  local lmeta = lsrc.meta(slug)
+  if lmeta then
+    return lmeta
   end
-  return cache.meta[slug] or nil
+  local file = paths.meta_file(slug)
+  local stamp = M.stamp(file)
+  local hit = cache.meta[slug]
+  if hit and hit.stamp == stamp then
+    return hit.rec or nil
+  end
+  local meta = M.read_json(file)
+  -- `types` is 97% of a meta.json (2.7 of 2.75 MB over 832 docs, ~8 MB as Lua tables) and only the
+  -- glossary reads it: the cache keeps the small record, meta_full() reads the rest when it is wanted.
+  if meta then
+    meta.types = nil
+  end
+  cache.meta[slug] = { rec = meta or false, stamp = stamp }
+  return meta
 end
 
 --- The whole meta.json of an installed doc, `types` included, read from disk and NOT cached (the
@@ -301,24 +359,26 @@ end
 --- Slugs with a readable meta.json, plus the local sources (local_source.lua), sorted.
 --- @return string[]
 function M.installed()
-  if cache.installed then
-    return vim.deepcopy(cache.installed)
-  end
-  local out = {}
   local dir = paths.docs_dir()
-  if vim.uv.fs_stat(dir) then
-    for name, kind in vim.fs.dir(dir) do
-      if kind == "directory" and paths.valid_slug(name) and M.meta(name) then
-        out[#out + 1] = name
+  local stamp = M.stamp(dir)
+  if not cache.installed or cache.installed.stamp ~= stamp then
+    local out = {}
+    if vim.uv.fs_stat(dir) then
+      for name, kind in vim.fs.dir(dir) do
+        if kind == "directory" and paths.valid_slug(name) and M.meta(name) then
+          out[#out + 1] = name
+        end
       end
     end
+    cache.installed = { list = out, stamp = stamp }
   end
+  -- local sources depend on the caller's config: never part of the cached list
+  local out = vim.list_slice(cache.installed.list)
   for _, slug in ipairs(require("devdocs.local_source").slugs()) do
     out[#out + 1] = slug
   end
   table.sort(out)
-  cache.installed = out
-  return vim.deepcopy(out)
+  return out
 end
 
 --- @param slug string
@@ -403,6 +463,110 @@ function M.scan_entries(slug, fn)
     end
     pos = nl + 1
   end
+end
+
+--- Read a whole file without blocking: open, fstat, read and close are libuv requests with callbacks.
+--- `cb(content)` on the main loop, or `cb(nil, err)` ("missing" when there is no such file).
+--- @param file string
+--- @param cb fun(content: string|nil, err: string|nil)
+function M.read_file_async(file, cb)
+  local uv = vim.uv
+  uv.fs_open(file, "r", 438, function(oerr, fd)
+    if oerr or not fd then
+      vim.schedule(function()
+        cb(nil, (tostring(oerr):find("ENOENT", 1, true)) and "missing" or tostring(oerr))
+      end)
+      return
+    end
+    uv.fs_fstat(fd, function(serr, st)
+      if serr or not st then
+        uv.fs_close(fd)
+        vim.schedule(function()
+          cb(nil, tostring(serr))
+        end)
+        return
+      end
+      uv.fs_read(fd, st.size, 0, function(rerr, data)
+        uv.fs_close(fd)
+        vim.schedule(function()
+          if rerr then
+            cb(nil, tostring(rerr))
+          else
+            cb(data or "")
+          end
+        end)
+      end)
+    end)
+  end)
+end
+
+--- Time slice of a chunked job, in milliseconds: long CPU work yields to the loop after this long, so the
+--- service answers another client's ping in about this time (the budget is 20 ms; chunks are 2).
+M.SLICE_MS = 2
+
+--- Give the event loop a turn, then run `fn`. NOT `vim.schedule(fn)`: a callback that re-schedules itself
+--- is drained from the same queue without going back to libuv, so timers, sockets and RPC wait for the
+--- whole chain (measured: a 5 ms timer saw an 85 ms gap across 47 two-millisecond `vim.schedule` slices).
+--- A 0 ms timer goes through libuv's poll between slices.
+--- @param fn fun()
+function M.yield(fn)
+  vim.defer_fn(fn, 0)
+end
+
+--- scan_entries without holding the loop: the file is read without blocking and the lines are handed to
+--- `fn(name, path, type)` in slices of SLICE_MS, each followed by a vim.schedule. `done(err)` at the end.
+--- @param slug string
+--- @param fn fun(name: string, path: string, type: string)
+--- @param done fun(err: string|nil)
+function M.scan_entries_async(slug, fn, done)
+  local cached = cache.entries[slug] or require("devdocs.local_source").entries(slug)
+  if cached then
+    local i = 1
+    local function step()
+      local t0 = vim.uv.hrtime()
+      while i <= #cached do
+        local e = cached[i]
+        fn(e.name, e.path, e.type or "")
+        i = i + 1
+        if i % 64 == 0 and (vim.uv.hrtime() - t0) / 1e6 >= M.SLICE_MS then
+          M.yield(step)
+          return
+        end
+      end
+      done()
+    end
+    step()
+    return
+  end
+  M.read_file_async(paths.entries_file(slug), function(content, err)
+    if not content then
+      if err ~= "missing" then
+        done(err)
+        return
+      end
+      content = ""
+    end
+    local pos, n = 1, #content
+    local function step()
+      local t0 = vim.uv.hrtime()
+      local count = 0
+      while pos <= n do
+        local nl = content:find("\n", pos, true) or (n + 1)
+        local name, path, typ = content:match("^([^\t\n]*)\t([^\t\n]*)\t?([^\n]*)", pos)
+        if name and path and nl > pos then
+          fn(name, path, typ or "")
+        end
+        pos = nl + 1
+        count = count + 1
+        if count % 64 == 0 and (vim.uv.hrtime() - t0) / 1e6 >= M.SLICE_MS then
+          M.yield(step)
+          return
+        end
+      end
+      done()
+    end
+    step()
+  end)
 end
 
 --- The start of the line that holds byte `at` of `content`.
@@ -560,6 +724,131 @@ function M.page_anchors(slug, page)
     anchor_pages.map[table.remove(anchor_pages.order, 1)] = nil
   end
   return tbl
+end
+
+--- The decoded page of a doc's anchors.json that is SLICED OUT OF the raw text (`slice_page`). Exposed for
+--- scripts/anchors_tool.lua and tests.
+M.slice_page = slice_page
+
+--- anchors.json files up to this size are sliced in-process (a read and a plain find: well under a
+--- millisecond); bigger ones use anchors.idx or a worker process.
+M.IDX_MIN_BYTES = 1048576
+
+local idx_building = {} -- slug -> true while a worker writes its anchors.idx
+
+--- Run scripts/anchors_tool.lua in a child nvim. `cb(stdout|nil, err|nil)` on the main loop.
+local function run_tool(args, cb)
+  local script = vim.fn.fnamemodify(debug.getinfo(1, "S").source:gsub("^@", ""), ":p:h:h:h")
+    .. "/scripts/anchors_tool.lua"
+  local cmd = { vim.v.progpath, "--headless", "-u", "NONE", "-l", script }
+  vim.list_extend(cmd, args)
+  local ok, err = pcall(vim.system, cmd, { text = true }, function(res)
+    vim.schedule(function()
+      if res.code ~= 0 then
+        cb(nil, vim.trim(res.stderr or "") ~= "" and vim.trim(res.stderr) or ("exit " .. res.code))
+      else
+        cb(res.stdout or "")
+      end
+    end)
+  end)
+  if not ok then
+    cb(nil, tostring(err))
+  end
+end
+
+--- Build `anchors.idx` of a doc in a worker, once per session and doc (atomic write by the worker).
+--- @param slug string
+function M.build_anchors_idx(slug)
+  if idx_building[slug] then
+    return
+  end
+  idx_building[slug] = true
+  run_tool({ "build", paths.anchors_file(slug), paths.anchors_idx_file(slug) }, function()
+    idx_building[slug] = nil
+  end)
+end
+
+--- Fragment -> 1-based line of one page, without blocking and without reading a big file on this thread:
+--- small anchors.json: read and slice here. Big: the doc's `anchors.idx` (page -> offset, length, built
+--- lazily by a worker, so no migration of installed docs is needed) gives the byte range to read; until it
+--- exists a worker process slices the page and the idx build starts.
+--- `cb(tbl, err)`; `tbl` is `{}` for a page without anchors.
+--- @param slug string
+--- @param page string
+--- @param cb fun(anchors: table<string, integer>|nil, err: string|nil)
+function M.page_anchors_async(slug, page, cb)
+  local key = slug .. "\0" .. page
+  local hit = anchor_pages.map[key]
+  if hit then
+    cb(hit)
+    return
+  end
+  local file = paths.anchors_file(slug)
+  local st = vim.uv.fs_stat(file)
+  local function remember(tbl)
+    if not anchor_pages.map[key] then
+      anchor_pages.order[#anchor_pages.order + 1] = key
+    end
+    anchor_pages.map[key] = tbl
+    while #anchor_pages.order > M.ANCHOR_PAGES do
+      anchor_pages.map[table.remove(anchor_pages.order, 1)] = nil
+    end
+    cb(tbl)
+  end
+  if not st then
+    cb {}
+    return
+  end
+  if st.size <= M.IDX_MIN_BYTES then
+    M.read_file_async(file, function(raw)
+      remember(raw and slice_page(raw, page) or {})
+    end)
+    return
+  end
+  local aidx = require "devdocs.anchors_idx"
+  M.read_file_async(paths.anchors_idx_file(slug), function(text)
+    local off, len = nil, nil
+    local valid = text and aidx.valid(text, st)
+    if valid then
+      off, len = aidx.find(text, page)
+      if not off then
+        remember {} -- the idx knows every page of this file: the page has no anchors
+        return
+      end
+    end
+    if off then
+      vim.uv.fs_open(file, "r", 438, function(oerr, fd)
+        if oerr or not fd then
+          vim.schedule(function()
+            cb(nil, tostring(oerr))
+          end)
+          return
+        end
+        vim.uv.fs_read(fd, len, off, function(rerr, data)
+          vim.uv.fs_close(fd)
+          vim.schedule(function()
+            local ok, tbl = pcall(vim.json.decode, data or "")
+            if rerr or not ok or type(tbl) ~= "table" then
+              cb(nil, tostring(rerr or "bad anchors.idx range"))
+            else
+              remember(tbl)
+            end
+          end)
+        end)
+      end)
+      return
+    end
+    -- no usable idx yet: a worker slices the page; the idx build runs beside it
+    M.build_anchors_idx(slug)
+    run_tool({ "page", file, page }, function(out, err)
+      if not out then
+        cb(nil, err)
+        return
+      end
+      local ok, tbl = pcall(vim.json.decode, out)
+      remember(ok and type(tbl) == "table" and tbl or {})
+    end)
+  end)
 end
 
 -- ---------------------------------------------------------------- recent
