@@ -1,5 +1,36 @@
 # Decisions
 
+## 2026-12-08: memory, round 3 (perf/memory-3)
+
+Context: after round 2 the viewer over five docsets still kept +39 to +57 MiB after close and grew 3.4 to 9 MiB
+per open; the app held 148 MiB of anonymous memory for openjdk's index.
+
+- **`:DevDocs open <doc> <name>` was the 27 MiB in Neovim, not the viewer.** It ranked the name over
+  `index.sources`, which parses the whole doc into entry tables and normalized names (openjdk: 50k of each).
+  `search.lookup` is the same ranking over ripgrep'd lines of entries.tsv (what `search.entries` already did for
+  the find window, now with several candidates, the tier bonus and `min_score`); symbol lookups use it too. A spec
+  compares it with `rank.lookup(index.sources(...))` hit for hit. Docs of config `sources` (no entries.tsv) and a
+  box without ripgrep keep the tables. Neovim after one open of openjdk: +26.9 -> +3.0 MiB after close.
+- **`index.entry_for_path` reads no entry tables** (`store.find_entry`: plain finds in the tsv text).
+- **The app builds the viewer's index.** Lua sends `{ slug, name, source = { entries, meta, open } }` (two file
+  names and the page); `opentui/doc_index.ts` reads them and groups like the glossary (a spec writes the
+  glossary's tree for fixture docs to `tests/fixtures/doc_index/cases.json`, and `bun test` compares). Entries
+  are offsets into the text, not a table per entry. A local source has no files, so it sends the text of an
+  entries.tsv. A followed doc's `page.doc` is the same small record, so the history no longer holds a tree per doc.
+  No core change was needed: an app is a `.tsx` file that can read files; `args` carry the paths.
+- **Big docs have lazy groups.** Above 3000 entries (openjdk: 50k, 4900 groups) the tree has the groups and the
+  leaves of the group that holds the page; the others are made on the tree's `expand` event, and `]`, `[` and the
+  cursor follow load the group they land in. The tree's `/` and `j`/`k` only ever walked the open groups, so only
+  `zR` differs (it opens what is loaded, as in any lazy tree). Docs up to 3000 entries are unchanged.
+- **Numbers** (memprobe, whole tree over the baseline, 3 runs x 5 iterations): viewer over five docsets peak
+  +258..265 -> +191..195 MiB, after close +40.7..60.9 -> +3.7..5.4, growth +3.8..9.4 -> -0.07..+0.04 per open;
+  the app's anon at peak 135.8..143.6 -> 117.3..122.9 MiB. The tour is unchanged (peak +178..190, after close
+  +25..27): its Neovim side is the first iteration (find +11 MiB, the index list +7), not growth.
+- **Not done, and why.** A page of 256 KB costs the app +25 MiB settled and +40 at peak (openjdk's `Arrays`, java
+  code blocks), 12 MiB of it already at 32 KB: that is MdView and its highlighter, in the core. The index list
+  window (`ui/index.lua`, a `ui.list` with a preview) still builds the glossary in Lua tables for ansible's 11k
+  entries; making it an app too is a larger change.
+
 ## 2026-12-08: memory, round 2 (perf/memory-2)
 
 Context: after round 1 the Neovim server still held +30 to +60 MiB over its baseline after every window was
