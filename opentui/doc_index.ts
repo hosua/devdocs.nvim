@@ -121,7 +121,6 @@ export function buildDoc(wire: DocWire, lazyAbove: number = LAZY_ABOVE): Doc {
   // entry when it has a name, a tab and a path (the type after a second tab is optional).
   const open = src.open;
   const page = open === undefined ? undefined : pageOf(open);
-  const pageHash = page === undefined ? undefined : `${page}#`;
   let start = new Uint32Array(1024);
   let pathAt = new Uint32Array(1024);
   let pathEnd = new Uint32Array(1024);
@@ -129,6 +128,8 @@ export function buildDoc(wire: DocWire, lazyAbove: number = LAZY_ABOVE): Doc {
   let n = 0;
   let exact = -1;
   let samePage = -1;
+  let lastTyp: string | undefined;
+  let lastGroup = 0;
   const len = text.length;
   for (let pos = 0; pos < len; ) {
     let nl = text.indexOf("\n", pos);
@@ -137,8 +138,14 @@ export function buildDoc(wire: DocWire, lazyAbove: number = LAZY_ABOVE): Doc {
     if (nl > pos && t1 >= 0 && t1 < nl) {
       let t2 = text.indexOf("\t", t1 + 1);
       if (t2 < 0 || t2 > nl) t2 = nl;
-      const typ = t2 < nl ? text.slice(t2 + 1, nl) : "";
-      const g = group(typ !== "" ? typ : OTHER);
+      // the type is the rest of the line: the same as the line before's, mostly (no string made then)
+      const ts = t2 < nl ? t2 + 1 : nl;
+      let g = lastGroup;
+      if (lastTyp === undefined || nl - ts !== lastTyp.length || !text.startsWith(lastTyp, ts)) {
+        lastTyp = text.slice(ts, nl);
+        g = group(lastTyp !== "" ? lastTyp : OTHER);
+        lastGroup = g;
+      }
       if (n === start.length) {
         const grow = <T extends Uint32Array>(a: T): T => {
           const b = new Uint32Array(a.length * 2) as T;
@@ -155,9 +162,12 @@ export function buildDoc(wire: DocWire, lazyAbove: number = LAZY_ABOVE): Doc {
       pathEnd[n] = t2;
       grp[n] = g;
       if (open !== undefined && exact < 0) {
-        const p = text.slice(t1 + 1, t2);
-        if (p === open) exact = g;
-        else if (samePage < 0 && (p === page || p.startsWith(pageHash as string))) samePage = g;
+        const at = t1 + 1;
+        if (t2 === at + open.length && text.startsWith(open, at)) exact = g;
+        else if (samePage < 0 && page !== undefined && text.startsWith(page, at)) {
+          const end = at + page.length;
+          if (t2 === end || (end < t2 && text.charCodeAt(end) === 35)) samePage = g;
+        }
       }
       n++;
     }
