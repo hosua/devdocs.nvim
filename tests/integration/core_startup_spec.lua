@@ -9,6 +9,16 @@ local store = require "devdocs.store"
 
 local cdnlib = dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h") .. "/fixtures/cdn.lua")
 
+--- core's `stats` through dispatch (not the backend, which the spy replaces).
+local function handled()
+  local got
+  core.dispatch("stats", {}, nil, function(err, res)
+    assert(not err)
+    got = res
+  end)
+  return got.handled
+end
+
 describe("startup never asks the backend", function()
   local requests = {}
   local spy = {
@@ -48,16 +58,12 @@ describe("startup never asks the backend", function()
 
   it("with everything installed: no request, no handler ran", function()
     local env = support.install_fixtures()
+    local before = handled()
     backend.use(spy)
     startup(env, { "alpha", "beta~2" })
     backend.use(nil)
     eq({}, requests)
-    local err, stats
-    core.dispatch("stats", {}, nil, function(e, r)
-      err, stats = e, r
-    end)
-    eq(nil, err)
-    eq(1, stats.handled, "only this stats call")
+    eq(before + 1, handled(), "no handler ran at startup (only the stats call above)")
   end)
 
   it("with a doc missing: it installs in this process, still without a request", function()
