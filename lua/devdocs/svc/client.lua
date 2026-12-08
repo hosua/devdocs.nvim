@@ -121,7 +121,12 @@ end
 
 --- @return string build
 function M:build()
-  return self.opts.build or build.compute(self:root())
+  if self.opts.build then
+    return self.opts.build
+  end
+  -- one directory walk per connect, not one per 20 ms step
+  self._build = self._build or build.compute(self:root())
+  return self._build
 end
 
 --- The service directory for this client (data dir x build), created 0700, every level checked.
@@ -232,7 +237,7 @@ function M:_spawn(dir)
   local ok, err = pcall(vim.system, {
     "sh",
     "-c",
-    'exec "$0" --headless -u NONE -i NONE -S "$1" >>"$2" 2>&1',
+    'exec "$0" --headless -u NONE -i NONE -S "$1" -c "lua if not vim.g.devdocs_svc then vim.cmd(\'cquit 2\') end" >>"$2" 2>&1',
     vim.v.progpath,
     boot,
     dir .. "/svc.log",
@@ -265,6 +270,7 @@ function M:_connect(cb)
     end)
   end
   self.ch = nil
+  self._build = nil
   self.waiters[#self.waiters + 1] = cb
   if self.connecting then
     return
