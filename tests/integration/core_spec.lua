@@ -325,7 +325,7 @@ describe("core: large inputs", function()
         done()
       end)
     end)
-    ok(gap < 40, ("the loop was held for %.1f ms"):format(gap))
+    ok(gap < 25, ("the loop was held for %.1f ms"):format(gap))
     eq(0, rok("stats").slow, "no handler's synchronous part took 20 ms")
   end)
 

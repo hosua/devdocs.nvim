@@ -68,6 +68,8 @@ function M.max_gap(start)
   assert(vim.wait(60000, function()
     return finished
   end, 1))
+  -- the end of the work counts as a tick: a block that ends the work is seen too
+  worst = math.max(worst, (uv.hrtime() - last) / 1e6)
   timer:stop()
   timer:close()
   return worst
