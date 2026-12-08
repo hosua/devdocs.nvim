@@ -16,10 +16,10 @@ local classify = require "devdocs.classify"
 local config = require "devdocs.config"
 local detect = require "devdocs.detect"
 local explain = require "devdocs.explain"
-local index = require "devdocs.index"
 local manifest = require "devdocs.manifest"
 local picker = require "devdocs.ui.picker"
 local rank = require "devdocs.rank"
+local search = require "devdocs.search"
 local store = require "devdocs.store"
 local symbols = require "devdocs.symbols"
 local viewer = require "devdocs.ui.viewer"
@@ -187,14 +187,13 @@ end
 local function lookup_docs(mode, bufnr, cands, class, note)
   local bufdocs = detect.buffer(bufnr)
   local order, tiers = detect.lookup_order(bufnr)
-  local sources = index.sources(order, tiers)
-  if #sources == 0 then
+  local hits, docs = search.lookup(cands, order, tiers, { limit = 25 })
+  if docs == 0 then
     hover_or(class, bufnr, note or function()
       no_docs(bufdocs)
     end)
     return
   end
-  local hits = rank.lookup(cands, sources, { limit = 25 })
   local function open(hit)
     viewer.open { slug = hit.slug, path = hit.entry.path, entry = hit.entry, mode = mode }
   end
@@ -311,7 +310,7 @@ local function open_in(slug, entry_query)
     viewer.open_index(slug)
     return
   end
-  local hits = rank.lookup({ entry_query }, index.sources({ slug }, { [slug] = 1 }), { limit = 25 })
+  local hits = search.lookup({ entry_query }, { slug }, { [slug] = 1 }, { limit = 25 })
   if #hits == 0 then
     notify(("no entry matching %q in %s"):format(entry_query, slug), vim.log.levels.WARN)
     return

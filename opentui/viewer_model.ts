@@ -2,6 +2,8 @@
 // the window is split between the index and the page, and which keys the page must ignore while
 // the index has the keyboard. No React, no I/O; viewer.tsx wires it up. bun test opentui/
 
+import type { DocWire, EntryList } from "./doc_index.ts";
+
 /** One page as Lua (the `page` handler) or the fixture args hand it over. */
 export interface Page {
   slug: string;
@@ -12,27 +14,10 @@ export interface Page {
   md: string;
   /** A page of devdocs.io: `o` opens it in the browser. A local page has its own `o` (output). */
   web?: boolean;
-  /** Set when `slug` is another doc than the one the index shows: the index follows. */
-  doc?: Doc;
+  /** Set when `slug` is another doc than the one the index shows: the index follows (what to read, not the index). */
+  doc?: DocWire;
   /** A reason instead of a page (a link to a page that is not there). */
   error?: string;
-}
-
-export interface Doc {
-  slug: string;
-  name: string;
-  /** Tree rows: groups "g<k>" with entry leaves "e<i>", or leaves only for a flat doc. */
-  tree: TreeRow[];
-  /** `entries[i]` is the leaf `e<i>`. */
-  entries: { path: string; name: string }[];
-}
-
-export interface TreeRow {
-  id: string;
-  label: string;
-  hint?: string;
-  children?: TreeRow[];
-  expanded?: boolean;
 }
 
 export interface Loc {
@@ -92,14 +77,19 @@ export function forward(t: Trail, scroll: number): Trail {
 export const pageOf = (path: string): string => path.split("#")[0] as string;
 
 /** The index of the entry that `path` is: the exact path, else the first entry on the same page. */
-export function entryIndex(entries: readonly { path: string }[], path: string): number {
-  const exact = entries.findIndex((e) => e.path === path);
-  if (exact >= 0) return exact;
-  return entries.findIndex((e) => pageOf(e.path) === pageOf(path));
+export function entryIndex(entries: EntryList, path: string): number {
+  let same = -1;
+  const page = pageOf(path);
+  for (let i = 0; i < entries.length; i++) {
+    const p = entries.path(i);
+    if (p === path) return i;
+    if (same < 0 && pageOf(p) === page) same = i;
+  }
+  return same;
 }
 
 /** `]` (dir 1) and `[` (dir -1): the entry after or before the current one; undefined at the ends. */
-export function neighbour(entries: readonly { path: string }[], path: string, dir: 1 | -1): number | undefined {
+export function neighbour(entries: EntryList, path: string, dir: 1 | -1): number | undefined {
   const at = entryIndex(entries, path);
   if (at < 0) return dir === 1 && entries.length > 0 ? 0 : undefined;
   const next = at + dir;

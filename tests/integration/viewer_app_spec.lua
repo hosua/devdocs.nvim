@@ -57,18 +57,15 @@ describe("viewer app (core, fake host)", function()
       local names = vim.deepcopy(m.spec.handlers)
       table.sort(names)
       eq({ "browser", "buffer", "link", "page", "yank" }, names)
-      eq(4, #m.spec.args.doc.entries)
-      -- groups: concept (2), library (1), function (1); only the group of the page starts open
-      eq(
-        { "concept", "library", "function" },
-        vim.tbl_map(function(r)
-          return r.label
-        end, m.spec.args.doc.tree)
-      )
-      eq(
-        { nil, nil, true },
-        { m.spec.args.doc.tree[1].expanded, m.spec.args.doc.tree[2].expanded, m.spec.args.doc.tree[3].expanded }
-      )
+      -- the index is the app's to build: the window is told what to read (a local folder has no files,
+      -- so its entries go over as the text of an entries.tsv), and the group that starts open
+      local doc = m.spec.args.doc
+      eq({ slug = SLUG, name = doc.name }, { slug = doc.slug, name = doc.name })
+      eq(nil, doc.tree)
+      eq(nil, doc.entries)
+      eq("ui.notice", doc.source.open)
+      eq(4, #vim.split(doc.source.tsv, "\n", { plain = true }))
+      ok(doc.source.tsv:find("ui.notice\tfunction", 1, true) or doc.source.tsv:find("\tui.notice\t", 1, true))
       eq(SLUG, viewer.current_view().slug)
       eq("ui.notice", viewer.current_view().path)
       ok(id)
