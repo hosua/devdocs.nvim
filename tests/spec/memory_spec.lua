@@ -129,6 +129,77 @@ describe("memory: entries cache", function()
   end)
 end)
 
+describe("memory: meta and the index tree", function()
+  local function lua_mib()
+    for _ = 1, 3 do
+      collectgarbage "collect"
+    end
+    return collectgarbage "count" / 1024
+  end
+
+  config.resolve { data_dir = tmpdir() }
+  store.invalidate()
+  local types = {}
+  for t = 1, 300 do
+    types[t] = { name = "Type " .. t, slug = "type-" .. t, count = t }
+  end
+  for d = 1, 150 do
+    local slug = "doc" .. d
+    store.write_json(paths.meta_file(slug), { slug = slug, name = slug, db_size = d, types = types }, "meta")
+  end
+
+  it("store.meta keeps the small record: `types` (97% of a meta.json) is read only for the glossary", function()
+    store.invalidate()
+    collectgarbage "collect"
+    local before = lua_mib()
+    eq(150, #store.installed())
+    local grown = lua_mib() - before
+    ok(grown < 1, ("150 docs of 300 types cost %.1f MiB of Lua heap"):format(grown))
+    eq(nil, store.meta("doc7").types)
+    eq(7, store.meta("doc7").db_size)
+    eq(300, #store.meta_full("doc7").types)
+    eq("Type 300", store.meta_full("doc7").types[300].name)
+  end)
+
+  it("the glossary of a doc still lists the types of its meta.json", function()
+    install_fake("typed", { { name = "a", path = "a", type = "Empty" }, { name = "b", path = "b", type = "T" } })
+    store.write_json(
+      paths.meta_file "typed",
+      { slug = "typed", name = "typed", types = { { name = "T" }, { name = "Empty" } } },
+      "meta"
+    )
+    store.invalidate()
+    local doc = app_viewer.doc "typed"
+    -- entries are seen Empty first; meta.types puts T first, so the order proves meta.types was read
+    eq({ "T", "Empty" }, vim.tbl_map(function(g)
+      return g.label
+    end, doc.tree))
+  end)
+
+  it("release gives back what an index of 50 000 entries took (compiled traces pin the tree)", function()
+    install_fake("huge", numbered(50000, "entry"))
+    store.invalidate()
+    jit.flush()
+    local before = lua_mib()
+    local doc = app_viewer.doc "huge"
+    eq(50000, #doc.entries)
+    doc = nil
+    store.release()
+    local left = lua_mib() - before
+    ok(left < 2, ("%.1f MiB of Lua heap left after the index was dropped and released"):format(left))
+  end)
+
+  it("keeps no lowercased copy of every name in the tree", function()
+    local glossary = require "devdocs.ui.glossary"
+    local tree =
+      glossary.build("x", {}, { { name = "Foo", path = "f", type = "T" }, { name = "Bar", path = "b", type = "T" } })
+    eq(nil, tree.groups[1].lower)
+    local rows = glossary.rows(tree, glossary.new { filter = "fo" })
+    eq(nil, tree.groups[1].lower, "a filter does not write into the tree")
+    ok(#rows > 1, "the filter still finds Foo")
+  end)
+end)
+
 describe("memory: entry search", function()
   config.resolve { data_dir = tmpdir() }
   store.invalidate()
