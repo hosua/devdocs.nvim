@@ -16,6 +16,8 @@ export interface TreeRow {
   hint?: string;
   children?: TreeRow[];
   expanded?: boolean;
+  /** Its children are made when it is first opened (`load`). */
+  lazy?: boolean;
 }
 
 /** The entries in tree order: entry `i` is the leaf `e<i>`. A list of the paths only; nothing is a table per entry. */
@@ -30,7 +32,14 @@ export interface Doc {
   /** Tree rows: groups "g<k>" with entry leaves "e<i>", or leaves only for a flat doc. */
   tree: TreeRow[];
   entries: EntryList;
+  /** A big doc's groups are lazy rows: the leaves of group row `id`, made when it is opened. */
+  load?: (id: string) => TreeRow[] | undefined;
+  /** The group row that holds entry `i` (a doc with lazy groups). */
+  groupOf?: (i: number) => string | undefined;
 }
+
+/** Docs with more entries than this list their groups without their leaves until a group is opened. */
+export const LAZY_ABOVE = 3000;
 
 /** Where the entries come from: files the app reads (an installed doc), or the text itself (a local source). */
 export interface DocSource {
@@ -87,7 +96,7 @@ export function typeNames(metaText: string): string[] {
  * out), then types as they are first seen, "Other" (the untyped) last. Only the group that holds
  * `source.open` starts open: the entry with that path, else the first entry of the same page.
  */
-export function buildDoc(wire: DocWire): Doc {
+export function buildDoc(wire: DocWire, lazyAbove: number = LAZY_ABOVE): Doc {
   if (!wire.source) {
     return { slug: wire.slug, name: wire.name, tree: wire.tree ?? [], entries: listOf(wire.entries ?? []) };
   }
@@ -168,15 +177,19 @@ export function buildDoc(wire: DocWire): Doc {
     place[g] = k;
   });
   const counts = new Uint32Array(order.length + 1);
-  for (let i = 0; i < n; i++) counts[(place[grp[i] as number] as number) + 1]++;
+  for (let i = 0; i < n; i++) {
+    const k = (place[grp[i] as number] as number) + 1;
+    counts[k] = (counts[k] as number) + 1;
+  }
   for (let k = 1; k < counts.length; k++) counts[k] = (counts[k] as number) + (counts[k - 1] as number);
   const first = counts.slice(0, order.length);
   const at = new Uint32Array(n);
   const fill = counts.slice(0, order.length);
   for (let i = 0; i < n; i++) {
     const k = place[grp[i] as number] as number;
-    at[fill[k] as number] = i;
-    fill[k]++;
+    const slot = fill[k] as number;
+    at[slot] = i;
+    fill[k] = slot + 1;
   }
 
   const label = (line: number): string => text.slice(start[line] as number, (pathAt[line] as number) - 1);
@@ -188,20 +201,48 @@ export function buildDoc(wire: DocWire): Doc {
     },
   };
 
-  const tree: TreeRow[] = [];
-  const flat = order.length <= 1;
-  order.forEach((g, k) => {
-    const from = first[k] as number;
-    const to = k + 1 < order.length ? (first[k + 1] as number) : n;
-    if (to <= from) return;
+  const leavesOf = (from: number, to: number): TreeRow[] => {
     const leaves: TreeRow[] = [];
     for (let i = from; i < to; i++) leaves.push({ id: `e${i}`, label: label(at[i] as number) });
-    if (flat) tree.push(...leaves);
-    else {
-      const row: TreeRow = { id: `g${k + 1}`, label: names[g] as string, hint: String(to - from), children: leaves };
-      if (g === openGroup) row.expanded = true;
-      tree.push(row);
+    return leaves;
+  };
+  const rangeOf = (k: number): [number, number] => [first[k] as number, k + 1 < order.length ? (first[k + 1] as number) : n];
+
+  const tree: TreeRow[] = [];
+  const flat = order.length <= 1;
+  // A big doc lists its groups and makes the leaves of the one that holds the page; the others when
+  // they are opened. 50 000 leaves are 15 MB of the window's heap, and only the open groups are shown.
+  const lazy = !flat && n > lazyAbove;
+  order.forEach((g, k) => {
+    const [from, to] = rangeOf(k);
+    if (to <= from) return;
+    if (flat) {
+      tree.push(...leavesOf(from, to));
+      return;
     }
+    const row: TreeRow = { id: `g${k + 1}`, label: names[g] as string, hint: String(to - from) };
+    if (!lazy || g === openGroup) row.children = leavesOf(from, to);
+    else row.lazy = true;
+    if (g === openGroup) row.expanded = true;
+    tree.push(row);
   });
-  return { slug: wire.slug, name: wire.name, tree, entries };
+  const doc: Doc = { slug: wire.slug, name: wire.name, tree, entries };
+  if (lazy) {
+    doc.load = (id) => {
+      const k = /^g(\d+)$/.test(id) ? Number(id.slice(1)) - 1 : -1;
+      if (k < 0 || k >= order.length) return undefined;
+      return leavesOf(...rangeOf(k));
+    };
+    doc.groupOf = (i) => {
+      let lo = 0;
+      let hi = order.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if ((first[mid] as number) <= i) lo = mid;
+        else hi = mid - 1;
+      }
+      return i >= 0 && i < n ? `g${lo + 1}` : undefined;
+    };
+  }
+  return doc;
 }

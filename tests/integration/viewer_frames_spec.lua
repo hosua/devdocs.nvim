@@ -25,7 +25,7 @@ store.invalidate()
 local function args(path)
   local a = assert(viewer.args { slug = SLUG, path = path })
   a.pages = {}
-  for _, e in ipairs(a.doc.entries) do
+  for _, e in ipairs(store.entries(SLUG)) do
     a.pages[e.path] = viewer.page(SLUG, e.path)
   end
   return a

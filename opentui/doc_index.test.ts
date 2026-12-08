@@ -88,3 +88,56 @@ describe("buildDoc", () => {
     expect(neighbour(doc.entries, "zz", 1)).toBe(0);
   });
 });
+
+describe("buildDoc of a big doc: the groups are lazy rows", () => {
+  const lines: string[] = [];
+  for (let i = 0; i < 40; i++) lines.push(`n${i}\tp/${i}\t${["B", "A", "", "C"][i % 4]}`);
+  const tsv = lines.join("\n");
+  const types = ["A", "Unused", "B"];
+  const eager = (open?: string) => buildDoc({ slug: "d", name: "D", source: { tsv, types, open } }, 1000);
+  const lazy = (open?: string) => buildDoc({ slug: "d", name: "D", source: { tsv, types, open } }, 10);
+
+  test("only the group that holds the page has its leaves", () => {
+    const doc = lazy("p/5");
+    expect(doc.tree.map((r) => [r.id, r.label, r.hint, r.expanded, r.lazy, r.children?.length])).toEqual([
+      ["g1", "A", "10", true, undefined, 10],
+      ["g3", "B", "10", undefined, true, undefined],
+      ["g4", "C", "10", undefined, true, undefined],
+      ["g5", "Other", "10", undefined, true, undefined],
+    ]);
+  });
+
+  test("no page open: every group is lazy", () => {
+    expect(lazy().tree.every((r) => r.lazy === true && r.children === undefined)).toBe(true);
+  });
+
+  test("load gives the leaves the eager tree has, ids included; the entries are the same list", () => {
+    const want = eager("p/5");
+    const doc = lazy("p/5");
+    expect(pathsOf(doc.entries)).toEqual(pathsOf(want.entries));
+    for (const row of doc.tree) {
+      const full = want.tree.find((r) => r.id === row.id);
+      expect(row.children ?? doc.load?.(row.id)).toEqual(full?.children as never);
+    }
+    expect(doc.load?.("e3")).toBeUndefined();
+    expect(doc.load?.("g99")).toBeUndefined();
+    expect(eager("p/5").load).toBeUndefined();
+  });
+
+  test("groupOf names the group row of every entry", () => {
+    const doc = lazy();
+    const want = eager();
+    for (let i = 0; i < doc.entries.length; i++) {
+      const row = want.tree.find((r) => r.children?.some((c) => c.id === `e${i}`));
+      expect(doc.groupOf?.(i)).toBe(row?.id as string);
+    }
+    expect(doc.groupOf?.(-1)).toBeUndefined();
+    expect(doc.groupOf?.(40)).toBeUndefined();
+  });
+
+  test("a doc with one group stays a flat list of leaves, however big", () => {
+    const doc = buildDoc({ slug: "d", name: "D", source: { tsv: lines.map((l) => l.replace(/\t[^\t]*$/, "\tT")).join("\n") } }, 10);
+    expect(doc.tree.length).toBe(40);
+    expect(doc.load).toBeUndefined();
+  });
+});
