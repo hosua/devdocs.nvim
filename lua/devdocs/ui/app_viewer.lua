@@ -59,7 +59,7 @@ end
 --- @return { slug: string, name: string, tree: table[], entries: { path: string, name: string }[] }
 function M.doc(slug, path)
   local entries = store.entries(slug)
-  local tree = glossary.build(slug, store.meta(slug), entries)
+  local tree = glossary.build(slug, store.meta_full(slug), entries)
   local at = path and index.entry_for_path(slug, path)
   local flat, wire, i = {}, {}, 0
   local function leaf(e)
