@@ -203,6 +203,21 @@ describe("memory: entry search", function()
     end
   end)
 
+  it("keeps only the best hits while scoring a query that matches thousands of lines", function()
+    local many = {}
+    for i = 1, 6000 do
+      many[i] =
+        { name = (i % 7 == 0 and "map" or "x") .. string.rep("m", i % 13) .. "map" .. i, path = "m/" .. i, type = "T" }
+    end
+    install_fake("many", many, {})
+    store.invalidate "many"
+    local one = { "many" }
+    for _, q in ipairs { "map", "m", "mmmap" } do
+      local want = rank.lookup({ q }, index.sources(one, { many = 1 }), { limit = 5, min_score = 20 })
+      eq(vim.tbl_map(key, want), vim.tbl_map(key, search.entries(q, one, { limit = 5 })), "query " .. q)
+    end
+  end)
+
   it("keeps no entries afterwards", function()
     store.release()
     search.entries("map", docs, { limit = 50 })

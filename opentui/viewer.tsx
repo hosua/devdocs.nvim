@@ -49,8 +49,8 @@ export interface ViewerArgs {
 
 type Reply = { page?: Page; opened?: boolean; error?: string };
 
-/** A page of this many characters or more is "big": the window collects garbage after leaving it. */
-const BIG_PAGE = 50_000;
+/** How long the window is still after a page change before it collects garbage. */
+const GC_AFTER_MS = 400;
 
 /** The tree window's legend, with its "quit" given back to the page: `q` and Esc leave the index. */
 const treeLegend = (items: readonly PriorityItem[]): PriorityItem[] =>
@@ -177,15 +177,12 @@ function Viewer({ args }: { args: ViewerArgs }) {
     return res;
   };
 
-  // A big page leaves its blocks and text behind as garbage that the runtime frees late and gives
-  // back later still: collect once after leaving one, instead of waiting for the next big page.
-  const left = useRef(0);
+  // Every page leaves the previous one's blocks and text behind as garbage that the runtime frees late
+  // and gives back later still (twenty pages with ] added 100 MB): collect once the window has been
+  // still for a moment after a page change, never while keys are still arriving.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the page change is the trigger
   useEffect(() => {
-    const before = left.current;
-    left.current = page.md.length;
-    if (before < BIG_PAGE) return;
-    const t = setTimeout(() => Bun.gc(true), 300);
+    const t = setTimeout(() => Bun.gc(true), GC_AFTER_MS);
     return () => clearTimeout(t);
   }, [page]);
 
