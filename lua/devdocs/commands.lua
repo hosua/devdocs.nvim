@@ -58,6 +58,47 @@ M.subcommands = {
       vim.notify("devdocs: installed: " .. table.concat(store.installed(), ", "), vim.log.levels.INFO)
     end
   end,
+  service = function(args, bang)
+    local svc = require "devdocs.svc"
+    local sub = args[1] or "status"
+    local function say(msg, level)
+      vim.notify("devdocs: " .. msg, level or vim.log.levels.INFO)
+    end
+    if sub == "status" then
+      say("service\n" .. table.concat(svc.status_lines(), "\n"))
+    elseif sub == "stop" then
+      -- `stop!` (or `stop all`) also stops the services of other builds
+      svc.stop({ all = bang or args[2] == "all" }, function(results)
+        if #results == 0 then
+          return say "no service to stop"
+        end
+        for _, r in ipairs(results) do
+          local bad = vim.startswith(r.result, "failed")
+          say(("service %s: %s"):format(vim.fn.fnamemodify(r.dir, ":t"), r.result), bad and vim.log.levels.ERROR)
+        end
+      end)
+    elseif sub == "start" then
+      svc.start(function(err, pid)
+        if err then
+          say("service did not start: " .. err.msg, vim.log.levels.ERROR)
+        else
+          say(("service running, pid %s"):format(tostring(pid)))
+        end
+      end)
+    elseif sub == "restart" then
+      svc.stop({}, function()
+        svc.start(function(err, pid)
+          if err then
+            say("service did not start: " .. err.msg, vim.log.levels.ERROR)
+          else
+            say(("service restarted, pid %s"):format(tostring(pid)))
+          end
+        end)
+      end)
+    else
+      say(("unknown service command %q (status, start, stop, restart)"):format(sub), vim.log.levels.ERROR)
+    end
+  end,
   mirror = function(args, bang)
     local ok, mirror = pcall(require, "devdocs.mirror")
     if ok then
@@ -143,6 +184,8 @@ function M.complete(arglead, cmdline, _)
     end, slugs(true))
   elseif sub == "mirror" then
     candidates = { "--force", "--scrape" }
+  elseif sub == "service" then
+    candidates = { "status", "start", "stop", "restart" }
   end
   return vim.tbl_filter(function(n)
     return vim.startswith(n, arglead)

@@ -61,6 +61,14 @@ removes docs. The README has the long version.
   resync                 forget what was detected for this project and
                          detect again. ! forgets every project
   recent                 recently viewed pages
+  service [status|start|stop|restart]
+                         the shared service (one per data dir and plugin
+                         build, shared by every Neovim): which are running
+                         and which mode this Neovim uses, start one now,
+                         stop this build's (`stop!` or `stop all`: every
+                         build's), restart. It starts by itself while a
+                         devdocs window is open and leaves service.idle_ms
+                         after the last client said goodbye
   mirror [--force] [--scrape]
                          clone freeCodeCamp/devdocs, download every doc
                          through its container, install-all from that tree
