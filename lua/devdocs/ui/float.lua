@@ -200,7 +200,15 @@ function M.open(opts)
   end
 
   function self:set_lines(lines)
+    -- a readonly buffer would warn (W10) on every repaint; paint sets lines through the API
+    local ro = vim.bo[buf].readonly
+    if ro then
+      vim.bo[buf].readonly = false
+    end
     popup_float.paint(pf, { lines = lines }, paint)
+    if ro then
+      vim.bo[buf].readonly = true
+    end
   end
 
   local function reconfigure()

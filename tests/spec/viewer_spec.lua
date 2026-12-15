@@ -1301,10 +1301,28 @@ describe("viewer index (glossary view)", function()
   it("maps the index keys in the index, and the page keys elsewhere", function()
     local slug = lua_doc()
     open_section(slug, "assert()")
-    for _, k in ipairs { "e", "p", "n", "N", "c", "C", "I", "s", "o", "y", "?", "q", "<BS>", "u", "<CR>" } do
+    for _, k in ipairs {
+      "e",
+      "p",
+      "n",
+      "N",
+      "c",
+      "C",
+      "I",
+      "s",
+      "o",
+      "y",
+      "?",
+      "q",
+      "<BS>",
+      "u",
+      "<CR>",
+      "<Tab>",
+      "<S-Tab>",
+    } do
       ok(mapped(k), "section: " .. k .. " not mapped")
     end
-    for _, k in ipairs { "h", "l", "<Tab>", "zR", "zM", "}", "{", "/", "d", "G", "gg", "j", "k" } do
+    for _, k in ipairs { "h", "l", "zR", "zM", "}", "{", "/", "d", "G", "gg", "j", "k" } do
       ok(not mapped(k), "section: " .. k .. " should be native")
     end
     press "I"
@@ -1336,13 +1354,66 @@ describe("viewer index (glossary view)", function()
       ok(not mapped(k), "index: " .. k .. " should be unmapped")
     end
     press "I"
-    for _, k in ipairs { "e", "p", "n", "c", "I" } do
+    for _, k in ipairs { "e", "p", "n", "c", "I", "<Tab>", "<S-Tab>" } do
       ok(mapped(k), "back on the page: " .. k .. " not mapped")
     end
     for _, k in ipairs { "h", "l", "zR", "d", "G" } do
       ok(not mapped(k), "back on the page: " .. k .. " should be native")
     end
     viewer.close()
+  end)
+
+  it("does not write the viewer buffer: modifiable=false, readonly, nofile", function()
+    local slug = lua_doc()
+    for _, case in ipairs {
+      { names = { "assert()" }, mode = "section" },
+      { names = { "assert()" }, mode = "page" },
+      { names = { "assert()" }, mode = "examples" },
+      { mode = "index" },
+      { names = { "assert()" }, mode = "page", view_mode = "split" },
+      { names = { "assert()" }, mode = "page", view_mode = "vsplit" },
+      { names = { "assert()" }, mode = "page", view_mode = "tab" },
+    } do
+      viewer.close()
+      if case.mode == "index" then
+        viewer.open_index(slug)
+      else
+        local e = entry_of(slug, case.names[1])
+        viewer.open { slug = slug, path = e.path, entry = e, mode = case.mode, view_mode = case.view_mode }
+      end
+      local buf = vim.api.nvim_get_current_buf()
+      eq(false, vim.bo[buf].modifiable, vim.inspect(case))
+      eq(true, vim.bo[buf].readonly, vim.inspect(case))
+      eq("nofile", vim.bo[buf].buftype, vim.inspect(case))
+    end
+    viewer.close()
+  end)
+
+  it("Tab and S-Tab stay in the viewer instead of jumping the jumplist", function()
+    local slug = lua_doc()
+    local hit = {}
+    vim.keymap.set("n", "<Tab>", function()
+      hit[#hit + 1] = "tab"
+    end)
+    vim.keymap.set("n", "<S-Tab>", function()
+      hit[#hit + 1] = "s-tab"
+    end)
+    local ok_run, err = pcall(function()
+      open_section(slug, "assert()")
+      local buf = vim.api.nvim_get_current_buf()
+      local win = vim.api.nvim_get_current_win()
+      local before = lines()
+      press "<Tab>"
+      press "<S-Tab>"
+      eq({}, hit)
+      eq(buf, vim.api.nvim_get_current_buf())
+      eq(win, vim.api.nvim_get_current_win())
+      eq(before, lines())
+      viewer.close()
+    end)
+    pcall(vim.keymap.del, "n", "<Tab>")
+    pcall(vim.keymap.del, "n", "<S-Tab>")
+    assert(ok_run, err)
   end)
 
   it("G stays native: it goes to the bottom of a page and of the index", function()

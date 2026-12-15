@@ -416,6 +416,7 @@ local function key_sets()
       fn()
     end
   end
+  local function noop() end
   local common = {
     ["q"] = act(M.close),
     ["<Esc>"] = act(M.close),
@@ -425,6 +426,8 @@ local function key_sets()
     ["u"] = act(M.back),
     ["I"] = act(M.index),
     ["?"] = act(M.help),
+    -- <S-Tab> is <C-I>'s reverse: without a mapping it jumps the cursor out of the viewer
+    ["<S-Tab>"] = act(noop),
     ["s"] = act(function()
       local slug = current.view.slug
       M.close()
@@ -434,6 +437,8 @@ local function key_sets()
     end),
   }
   local page = vim.tbl_extend("error", common, {
+    -- <Tab> is <C-I>: natively it jumps to another file in the jumplist, leaving the viewer
+    ["<Tab>"] = act(noop),
     ["<CR>"] = act(M.follow),
     ["<2-LeftMouse>"] = act(M.follow),
     ["e"] = act(function()
@@ -533,6 +538,11 @@ local function show(view, push)
     }
     current = self
     self.links = links
+    -- the viewer is display only: no edits, no writes, no :set modified
+    vim.bo[self.float.buf].buftype = "nofile"
+    vim.bo[self.float.buf].modifiable = false
+    vim.bo[self.float.buf].readonly = true
+    vim.bo[self.float.buf].modified = false
     -- 'scrolloff' would push a `zt` heading down (or center it with 999);
     -- window-local, so the user's other windows keep theirs
     vim.wo[self.float.win].scrolloff = 0
