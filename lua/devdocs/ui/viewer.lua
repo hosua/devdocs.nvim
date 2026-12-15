@@ -73,8 +73,8 @@ M.HELP = {
       { "q, Esc", "close the viewer" },
       { "o", "open this page on devdocs.io" },
       { "y", "yank (copy) the devdocs.io url" },
-      { "Enter (<CR>), double-click", "follow the link under the cursor (devdocs:// links stay in the viewer)" },
-      { "Backspace (<BS>), u", "back to the previous view (links, e, p and ? go on the history)" },
+      { "⏎ Enter, double-click", "follow the link under the cursor (devdocs:// links stay in the viewer)" },
+      { "⌫ Backspace, u", "back to the previous view (links, e, p and ? go on the history)" },
       { "e", "only the examples of this entry or page (e again: back)" },
       { "p", "toggle paginated / pages (the whole doc page), keeping your place" },
       { "s", "search inside this doc" },
@@ -281,13 +281,7 @@ end
 
 --- @param url string
 --- @return string|nil slug, string|nil path
-function M.parse_devdocs_url(url)
-  local slug, path = url:match "^devdocs://([^/]+)/(.*)$"
-  if slug and paths.valid_slug(slug) then
-    return slug, path
-  end
-  return nil
-end
+M.parse_devdocs_url = paths.parse_devdocs_url
 
 --- Cursor on view.line (clamped); with view.topline the scroll position a
 --- history entry saved, else with view.top that line at the top of the
@@ -343,7 +337,7 @@ end)
 --- @return DevDocsGlossary
 local function tree_for(slug)
   if not trees[slug] then
-    trees[slug] = glossary.build(slug, store.meta(slug), store.entries(slug))
+    trees[slug] = glossary.build(slug, store.meta_full(slug), store.entries(slug))
   end
   return trees[slug]
 end
@@ -571,10 +565,21 @@ function M.open(view)
     notify(("%s is not installed (:DevDocs install %s)"):format(view.slug, view.slug), vim.log.levels.WARN)
     return
   end
+  -- the float view of a page is the OpenTUI app when the core can show it; split and tab views,
+  -- the examples, and a viewer that is already open (it is reused) stay here
+  if
+    current == nil
+    and (view.mode == "section" or view.mode == "page")
+    and (view.view_mode or config.get().view.mode) == "float"
+    and require("devdocs.ui.app_viewer").open(view)
+  then
+    return
+  end
   show(M.normalize(view), current ~= nil)
 end
 
 function M.close()
+  require("devdocs.ui.app_viewer").close()
   if current then
     current.float:close()
     current = nil
@@ -583,7 +588,10 @@ end
 
 --- @return DevDocsView|nil
 function M.current_view()
-  return current and current.view or nil
+  if current then
+    return current.view
+  end
+  return require("devdocs.ui.app_viewer").current_view()
 end
 
 --- The cursor line and top line of the viewer window, or of the view
@@ -858,6 +866,10 @@ function M.open_index(slug, opts)
   opts = opts or {}
   if not store.is_installed(slug) then
     notify(("%s is not installed (:DevDocs install %s)"):format(slug, slug), vim.log.levels.WARN)
+    return
+  end
+  -- on the OpenTUI core the index is its own foldable list; ⏎ there opens the entry here
+  if require("devdocs.ui.index").open(slug, opts) then
     return
   end
   local tree = tree_for(slug)

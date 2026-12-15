@@ -12,7 +12,6 @@ M.OTHER = "Other"
 --- @class DevDocsGlossaryGroup
 --- @field name string
 --- @field entries DevDocsEntry[]
---- @field lower string[]  lowercased entry names, index-aligned with entries
 
 --- @class DevDocsGlossary
 --- @field slug string
@@ -50,7 +49,7 @@ function M.build(slug, meta, entries)
   local function group(name)
     local g = by_name[name]
     if not g then
-      g = { name = name, entries = {}, lower = {} }
+      g = { name = name, entries = {} }
       by_name[name] = g
       groups[#groups + 1] = g
     end
@@ -64,7 +63,6 @@ function M.build(slug, meta, entries)
   for _, e in ipairs(entries) do
     local g = group(e.type ~= "" and e.type or M.OTHER)
     g.entries[#g.entries + 1] = e
-    g.lower[#g.lower + 1] = e.name:lower()
   end
   -- "Other" (the untyped entries) goes last
   local out, other = {}, nil
@@ -102,10 +100,26 @@ function M.new(opts)
   }
 end
 
+--- The lowercased entry names of a group, built the first time a filter asks and kept in a weak table
+--- beside the tree (a 50k-entry doc would hold 50k more strings the whole time its index is open, for a
+--- filter most sessions never type; and a tree stays a plain value that nothing writes into).
+local lower_of = setmetatable({}, { __mode = "k" })
+local function lowers(g)
+  local out = lower_of[g]
+  if not out then
+    out = {}
+    for i, e in ipairs(g.entries) do
+      out[i] = e.name:lower()
+    end
+    lower_of[g] = out
+  end
+  return out
+end
+
 --- The entries of a group that match the (lowercased) filter, as indexes.
 local function matches(g, f)
   local out = {}
-  for i, name in ipairs(g.lower) do
+  for i, name in ipairs(lowers(g)) do
     if name:find(f, 1, true) then
       out[#out + 1] = i
     end
@@ -260,7 +274,7 @@ function M.reveal(tree, state, path, name)
   end
   local g = tree.groups[gi]
   local fields = { doc_open = true, expanded = with_expanded(state, g.name, true) }
-  if state.filter ~= "" and not g.lower[ei]:find(state.filter:lower(), 1, true) then
+  if state.filter ~= "" and not lowers(g)[ei]:find(state.filter:lower(), 1, true) then
     fields.filter = ""
   end
   local s = copy(state, fields)

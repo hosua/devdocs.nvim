@@ -72,6 +72,10 @@ M.defaults = {
     wrap = true,
     -- conceallevel=2 in the viewer so markdown links read as plain text.
     conceal = true,
+    -- The OpenTUI viewer draws a page of at most this many KB; a longer one is cut at a line and
+    -- says so (`e` opens all of it in a buffer). Drawing costs about 150 bytes of memory per byte
+    -- of page: ansible's 2.4 MB module index takes 600 MB, 256 KB about 40 MB. 0: no limit.
+    max_page_kb = 256,
   },
 
   lookup = {
@@ -101,6 +105,22 @@ M.defaults = {
     -- (cached for a week). false: no network calls; the list shows DevDocs build dates (≈).
     release_dates = true,
   },
+
+  ui = {
+    -- Which windows draw search, the manager and the glossary.
+    -- "auto": opentui.nvim's windows when it is installed (and a build of it that has every
+    -- field devdocs needs), else the original popup.nvim / telescope windows.
+    -- "core": the same, but say so when opentui.nvim is missing. "legacy": never use it.
+    backend = "auto",
+  },
+
+  -- Local doc folders, read like installed docs (never written to): each is a folder with an
+  -- index.json and markdown pages, the shape opentui.nvim's docs/api ships. A source is
+  -- { name = "opentui", path = "~/dev/opentui.nvim" } (the folder, or a plugin root that has
+  -- docs/api/index.json); it shows up as the doc `opentui~local`.
+  sources = {},
+  -- true: also add every plugin on 'runtimepath' that ships docs/api/index.json.
+  detect_local_docs = false,
 
   -- filetype -> { slug bases }, merged over the built-in table (lua/devdocs/langmap.lua).
   extra_filetypes = {},
@@ -149,6 +169,7 @@ local function validate(cfg)
     return v == "tarball" or v == "json"
   end, "'tarball' or 'json'")
   vim.validate("search.max_results", cfg.search.max_results, "number")
+  vim.validate("view.max_page_kb", cfg.view.max_page_kb, "number")
   vim.validate("view.mode", cfg.view.mode, function(v)
     return v == "float" or v == "split" or v == "vsplit" or v == "tab"
   end, "'float', 'split', 'vsplit' or 'tab'")
@@ -161,6 +182,15 @@ local function validate(cfg)
   vim.validate("lookup.smart", cfg.lookup.smart, "boolean")
   vim.validate("lookup.explain", cfg.lookup.explain, "boolean")
   vim.validate("list.release_dates", cfg.list.release_dates, "boolean")
+  vim.validate("sources", cfg.sources, vim.islist, "a list of { name, path }")
+  for i, src in ipairs(cfg.sources) do
+    vim.validate(("sources[%d].name"):format(i), type(src) == "table" and src.name, "string")
+    vim.validate(("sources[%d].path"):format(i), type(src) == "table" and src.path, "string")
+  end
+  vim.validate("detect_local_docs", cfg.detect_local_docs, "boolean")
+  vim.validate("ui.backend", cfg.ui.backend, function(v)
+    return v == "auto" or v == "core" or v == "legacy"
+  end, "'auto', 'core' or 'legacy'")
 end
 
 --- @param opts table|nil

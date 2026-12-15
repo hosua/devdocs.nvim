@@ -36,10 +36,14 @@ function M.open(doc, entry)
   require("devdocs.lookup").open(doc, entry)
 end
 
---- Full-text search across installed docs (the picker lands in a later PR;
---- until then this greps and lists the hits in the viewer-less quickfix).
+--- Search installed docs: a list with a preview pane on the OpenTUI core (ui/find.lua); without
+--- it the telescope picker, and without that a grep listed in the quickfix window.
 --- @param query string|nil
 function M.search(query)
+  if require("devdocs.ui.core").available() then
+    require("devdocs.ui.find").open(query)
+    return
+  end
   if require("devdocs.ui.picker").has_telescope() then
     require("devdocs.ui.search").open(query)
     return
@@ -82,6 +86,10 @@ function M.install(slug, opts)
   local installer = require "devdocs.installer"
   local manifest = require "devdocs.manifest"
   local detect = require "devdocs.detect"
+  if slug and slug ~= "" and require("devdocs.store").is_local(slug) then
+    notify(("%s is a local source (config `sources`): it is read from its folder, nothing to install"):format(slug))
+    return
+  end
   manifest.get(function(docs, err)
     if not docs then
       notify(err or "no docs list", vim.log.levels.ERROR)
@@ -140,7 +148,7 @@ function M.install_all(opts)
       return
     end
     local installed = {}
-    for _, s in ipairs(store.installed()) do
+    for _, s in ipairs(store.managed()) do
       installed[s] = store.meta(s)
     end
     local plan = installer.plan(
@@ -230,7 +238,7 @@ function M.prune(opts)
   local store = require "devdocs.store"
   local function run(docs)
     local installed = {}
-    for _, s in ipairs(store.installed()) do
+    for _, s in ipairs(store.managed()) do
       installed[s] = store.meta(s) or {}
     end
     local base = opts.base and opts.base ~= "" and manifest.base(opts.base) or nil

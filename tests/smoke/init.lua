@@ -9,7 +9,7 @@ for _, name in ipairs { "popup.nvim", "plenary.nvim", "telescope.nvim" } do
     dir = os.getenv "DEVDOCS_LAZY" .. "/" .. name
   end
   if name == "popup.nvim" then
-    dir = root .. "/../popup.nvim"
+    dir = os.getenv "POPUP_DIR" or (root .. "/../popup.nvim")
   end
   if vim.uv.fs_stat(dir) then
     vim.opt.runtimepath:append(dir)
@@ -20,4 +20,6 @@ require("devdocs").setup {
   data_dir = os.getenv "DEVDOCS_DATA" or (vim.fn.stdpath "data" .. "/devdocs"),
   install_as_needed = false,
   import = { import_only = true },
+  -- a local doc folder (tests/smoke/local.sh); nothing else is configured
+  sources = os.getenv "DEVDOCS_LOCAL" and { { name = "opentui", path = os.getenv "DEVDOCS_LOCAL" } } or {},
 }
