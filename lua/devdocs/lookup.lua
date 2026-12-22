@@ -305,9 +305,9 @@ end
 --- The index of an installed doc, or one entry of it.
 --- @param slug string
 --- @param entry_query string|nil
-local function open_in(slug, entry_query)
+local function open_in(slug, entry_query, word)
   if not entry_query or entry_query == "" then
-    viewer.open_index(slug)
+    viewer.open_index(slug, { word = word })
     return
   end
   local hits = search.lookup({ entry_query }, { slug }, { [slug] = 1 }, { limit = 25 })
@@ -331,15 +331,17 @@ end
 --- @param doc string|nil slug, base, alias or name
 --- @param entry_query string|nil
 function M.open(doc, entry_query)
+  -- the keyword under the cursor, read before any window opens: the index lands on it
+  local word = vim.fn.expand "<cword>"
   if doc == nil or doc == "" then
     with_default_doc(function(slug)
-      open_in(slug, entry_query)
+      open_in(slug, entry_query, word)
     end)
     return
   end
   local slug = M.resolve_doc(doc)
   if slug then
-    open_in(slug, entry_query)
+    open_in(slug, entry_query, word)
   end
 end
 

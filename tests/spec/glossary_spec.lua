@@ -497,3 +497,29 @@ describe("glossary.reduce", function()
     ok(s2 ~= s)
   end)
 end)
+
+describe("glossary.find_name", function()
+  local tree = glossary.build("lua~5.4", { name = "Lua" }, {
+    { name = "Introduction", path = "index", type = "Manual" },
+    { name = "string.format()", path = "s#f", type = "Standard" },
+    { name = "format", path = "s#g", type = "Other" },
+    { name = "table.insert()", path = "t#i", type = "Standard" },
+  })
+
+  it("finds an exact name, case-insensitively", function()
+    local gi, ei = glossary.find_name(tree, "FORMAT")
+    eq("format", tree.groups[gi].entries[ei].name)
+  end)
+
+  it("falls back to a dotted suffix, then a prefix", function()
+    local gi, ei = glossary.find_name(tree, "insert()")
+    eq("table.insert()", tree.groups[gi].entries[ei].name)
+    gi, ei = glossary.find_name(tree, "intro")
+    eq("Introduction", tree.groups[gi].entries[ei].name)
+  end)
+
+  it("is nil for an empty or unknown word", function()
+    eq(nil, glossary.find_name(tree, ""))
+    eq(nil, glossary.find_name(tree, "nothing-like-it"))
+  end)
+end)

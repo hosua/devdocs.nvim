@@ -233,7 +233,7 @@ end)
 describe("glossary_render.FOOTER", function()
   it("lists the index keys in order", function()
     eq(
-      "⏎ open  l/h expand/fold  / filter  I page  ⌫ back  s search  ? help  q close  d doc  o browser  y url",
+      "⏎ open  l/h expand/fold  / filter  p page  ⌫ back  s search  ? help  ⌃q close  d doc  o browser  y url",
       hints.text(gr.FOOTER)
     )
   end)
@@ -245,13 +245,16 @@ describe("glossary_render.FOOTER", function()
         flagged[#flagged + 1] = h[1]
       end
     end
-    ok(vim.tbl_contains(flagged, "?") and vim.tbl_contains(flagged, "q"), vim.inspect(flagged))
+    ok(
+      vim.tbl_contains(flagged, "⏎") and vim.tbl_contains(flagged, "?") and vim.tbl_contains(flagged, "⌃q"),
+      vim.inspect(flagged)
+    )
     local chunks = hints.chunks(gr.FOOTER, 40)
     local text = table.concat(vim.tbl_map(function(c)
       return c[1]
     end, chunks))
     ok(text:find("? help", 1, true), text)
-    ok(text:find("q close", 1, true), text)
+    ok(text:find("⌃q close", 1, true), text)
     ok(not text:find("y url", 1, true), text)
     ok(dw(text) <= 40, text)
   end)
@@ -268,7 +271,7 @@ describe("glossary_render.HELP", function()
 
   it("spells the keys out", function()
     local keys = span_texts(lines, spans, "DevDocsKey")
-    for _, k in ipairs { "⏎ Enter", "Tab", "⌫ Backspace, u", "q, Esc" } do
+    for _, k in ipairs { "⏎ Enter", "Tab", "⌫ Backspace, u", "Ctrl-q, Esc" } do
       ok(vim.tbl_contains(keys, k), k .. " in " .. vim.inspect(keys))
     end
   end)
@@ -283,7 +286,7 @@ describe("glossary_render.HELP", function()
       "zM",
       "} / {",
       "/",
-      "I",
+      "p",
       "⌫ Backspace",
       "s",
       "d",
@@ -291,7 +294,7 @@ describe("glossary_render.HELP", function()
       "j / k",
       "gg / G",
       "?",
-      "q, Esc",
+      "Ctrl-q, Esc",
     } do
       ok(text:find(needle, 1, true), "help lacks " .. needle)
     end
@@ -337,5 +340,27 @@ describe("glossary at scale", function()
     local t = glossary.build("scala~3", { slug = "scala~3", name = "Scala", doc_version = "3" }, es)
     ok(t.flat)
     eq(13957, #glossary.rows(t, glossary.new()))
+  end)
+end)
+
+describe("glossary_render.gutter", function()
+  it("puts > on the cursor row, blanks elsewhere, and shifts the spans", function()
+    local drawn =
+      { lines = { "▾ Lua", "    a()" }, spans = { { row = 2, col_start = 4, col_end = 7, hl = "DevDocsMatch" } } }
+    local out = gr.gutter(drawn, 2)
+    eq({ "  ▾ Lua", ">     a()" }, out.lines)
+    eq(6, out.spans[1].col_start)
+    local chevron = out.spans[#out.spans]
+    eq({ 2, 0, 1, "DevDocsCursor" }, { chevron.row, chevron.col_start, chevron.col_end, chevron.hl })
+  end)
+
+  it("render with a cursor keeps every line inside the width", function()
+    local t = glossary.build("lua~5.4", { name = "Lua" }, { { name = "assert()", path = "a", type = "API" } })
+    local rows = glossary.rows(t, glossary.new())
+    local out = gr.render(t, rows, { width = 30, cursor = 1 })
+    eq(">", out.lines[1]:sub(1, 1))
+    for _, line in ipairs(out.lines) do
+      ok(vim.fn.strdisplaywidth(line) <= 30, line)
+    end
   end)
 end)

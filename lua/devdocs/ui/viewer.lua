@@ -11,6 +11,7 @@
 --- a doc's types and entries, expanded and filtered in place, an entry
 --- opening as a page that <BS> leaves again.
 local config = require "devdocs.config"
+local find_model = require "devdocs.ui.find_model"
 local float = require "devdocs.ui.float"
 local glossary = require "devdocs.ui.glossary"
 local glossary_render = require "devdocs.ui.glossary_render"
@@ -190,6 +191,7 @@ local current
 local last = {} -- slug -> the index state it was left in
 local last_row = {} -- slug -> the cursor row it was left on
 local NS = vim.api.nvim_create_namespace "devdocs_viewer"
+local NS_CURSOR = vim.api.nvim_create_namespace "devdocs_viewer_cursor"
 
 --- @class DevDocsLink
 --- @field s integer 1-based byte column where the link text starts
@@ -350,11 +352,12 @@ local function draw_index(self)
   local rows = glossary.rows(tree, view.index)
   local lines, spans = { glossary_render.empty(tree) }, {}
   if tree.total > 0 then
-    local drawn = glossary_render.render(
-      tree,
-      rows,
-      { width = vim.api.nvim_win_get_width(f.win), current = view.entry, filter = view.index.filter }
-    )
+    local drawn = glossary_render.render(tree, rows, {
+      width = vim.api.nvim_win_get_width(f.win),
+      current = view.entry,
+      filter = view.index.filter,
+      cursor = math.max(1, math.min(view.line or 1, #rows)),
+    })
     lines, spans = drawn.lines, drawn.spans
   end
   self.rows = rows
@@ -368,6 +371,139 @@ local function draw_index(self)
   -- Neovim 0.11 re-applies style = "minimal" (cursorline off) on a float's reconfiguration
   vim.wo[f.win].cursorline = true
   place_cursor(f.win, view, #lines)
+  self.cursor_row = math.max(1, math.min(view.line or 1, #lines))
+  M.refresh_preview(self)
+end
+
+--- The lines (and filter-match spans) the preview shows for a row of the index.
+--- @param self table the viewer
+--- @param row DevDocsGlossaryRow|nil
+--- @return string[] lines, table[] spans, string title
+local function preview_content(self, row)
+  local e = glossary.target(row)
+  if not e then
+    return { "", "  Move onto an entry to preview it." }, {}, "preview"
+  end
+  local lines, message = find_model.preview(
+    { slug = self.view.slug, page = e.path, entry = e },
+    { section = index.section, page = index.page }
+  )
+  if not lines then
+    return { "", "  " .. (message or "nothing to preview") }, {}, e.name
+  end
+  local display = M.display(lines)
+  local spans = {}
+  local needle = self.view.index and self.view.index.filter:lower() or ""
+  if needle ~= "" then
+    for i, line in ipairs(display) do
+      local lower, from = line:lower(), 1
+      while true do
+        local s, en = lower:find(needle, from, true)
+        if not s then
+          break
+        end
+        spans[#spans + 1] = { row = i, col_start = s - 1, col_end = en, hl = "DevDocsMatch" }
+        from = en + 1
+      end
+    end
+  end
+  return display, spans, e.name
+end
+
+--- Open the preview window beside the index (or reuse it), filled for the row under the cursor.
+--- Called on every draw and, debounced, on every cursor move.
+--- @param self table the viewer
+function M.refresh_preview(self)
+  if not self.float or not self.float:valid() or self.view.mode ~= "index" or self.float.mode ~= "float" then
+    return
+  end
+  local cursor = vim.api.nvim_win_get_cursor(self.float.win)[1]
+  local lines, spans, title = preview_content(self, self.rows and self.rows[cursor])
+  local pv = self.preview
+  if not pv or not pv:valid() then
+    pv = float.open {
+      lines = lines,
+      title = title,
+      pane = "right",
+      enter = false,
+      wrap = true,
+      conceal = false,
+    }
+    self.preview = pv
+    local buf = pv.buf
+    vim.bo[buf].buftype = "nofile"
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].readonly = true
+    vim.wo[pv.win].scrolloff = 0
+  else
+    pv:set_lines(lines)
+    pv:set_title(title, nil)
+  end
+  vim.api.nvim_buf_clear_namespace(pv.buf, NS, 0, -1)
+  float.highlight(pv.buf, NS, spans)
+  -- scroll to the first match so the highlight is in view
+  vim.api.nvim_win_set_cursor(pv.win, { 1, 0 })
+  if spans[1] then
+    pcall(vim.api.nvim_win_set_cursor, pv.win, { spans[1].row, 0 })
+    vim.api.nvim_win_call(pv.win, function()
+      vim.cmd "normal! zt"
+    end)
+  end
+end
+
+--- Close the preview window.
+local function close_preview(self)
+  if self.preview then
+    self.preview:close()
+    self.preview = nil
+  end
+end
+
+--- Move the `>` selector from the old cursor row to the new one without redrawing the list.
+local function move_selector(self)
+  local buf = self.float.buf
+  local row = vim.api.nvim_win_get_cursor(self.float.win)[1]
+  local old = self.cursor_row
+  if old == row then
+    return
+  end
+  local ro = vim.bo[buf].readonly
+  vim.bo[buf].readonly = false
+  vim.bo[buf].modifiable = true
+  local count = vim.api.nvim_buf_line_count(buf)
+  if old and old <= count then
+    pcall(vim.api.nvim_buf_set_text, buf, old - 1, 0, old - 1, 1, { " " })
+  end
+  pcall(vim.api.nvim_buf_set_text, buf, row - 1, 0, row - 1, 1, { ">" })
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].readonly = ro
+  vim.bo[buf].modified = false
+  vim.api.nvim_buf_clear_namespace(buf, NS_CURSOR, 0, -1)
+  pcall(vim.api.nvim_buf_set_extmark, buf, NS_CURSOR, row - 1, 0, { end_col = 1, hl_group = "DevDocsCursor" })
+  self.cursor_row = row
+end
+
+--- Hovering is selecting: the selector follows the cursor and the preview follows it a moment later.
+local function watch_cursor(self)
+  local group = vim.api.nvim_create_augroup("devdocs_index_hover_" .. self.float.buf, { clear = true })
+  local generation = 0
+  vim.api.nvim_create_autocmd("CursorMoved", {
+    group = group,
+    buffer = self.float.buf,
+    callback = function()
+      if self.view.mode ~= "index" then
+        return
+      end
+      move_selector(self)
+      generation = generation + 1
+      local mine = generation
+      vim.defer_fn(function()
+        if mine == generation and current == self then
+          M.refresh_preview(self)
+        end
+      end, 60)
+    end,
+  })
 end
 
 --- Switch the float between the page and the index look: the index has no
@@ -388,7 +524,13 @@ local function apply_kind(self, kind)
     vim.wo[win].conceallevel = 0
     vim.wo[win].wrap = false
     vim.wo[win].cursorline = true
+    vim.wo[win].winhighlight = vim.wo[win].winhighlight .. ",CursorLine:DevDocsCursorLine"
+    self.float:set_pane "left"
+    watch_cursor(self)
   elseif not first then
+    close_preview(self)
+    self.float:set_pane(nil)
+    vim.wo[win].winhighlight = vim.wo[win].winhighlight:gsub(",CursorLine:DevDocsCursorLine", "")
     local cfg = config.get().view
     vim.bo[buf].filetype = "markdown"
     pcall(vim.treesitter.start, buf, "markdown")
@@ -469,7 +611,12 @@ local function key_sets()
       M.index_act { type = type }
     end)
   end
-  local idx = vim.tbl_extend("error", common, {
+  -- the index closes on <C-q> (not q) and `p` is its way back to the page
+  local idx_base = vim.tbl_extend("force", {}, common)
+  idx_base["q"], idx_base["I"] = nil, nil
+  local idx = vim.tbl_extend("error", idx_base, {
+    ["<C-q>"] = act(M.close),
+    ["p"] = act(M.index),
     ["<CR>"] = act(function()
       M.index_enter()
     end),
@@ -531,6 +678,7 @@ local function show(view, push)
       name = ("devdocs://%s/%s"):format(view.slug, view.path),
       keys = self.keys[is_index and "index" or "page"],
       on_close = function()
+        close_preview(self)
         if current == self then
           current = nil
         end
@@ -871,7 +1019,8 @@ end
 --- `opts.on_back` is what <BS> does once the history is empty (the manager
 --- passes itself), kept only when this opens a new float.
 --- @param slug string
---- @param opts { path?: string, name?: string, on_back?: fun() }|nil
+--- `opts.word` (no path) lands on the entry that word names, when there is one.
+--- @param opts { path?: string, name?: string, word?: string, on_back?: fun() }|nil
 function M.open_index(slug, opts)
   opts = opts or {}
   if not store.is_installed(slug) then
@@ -887,10 +1036,13 @@ function M.open_index(slug, opts)
   local gi, ei
   if opts.path then
     gi, ei = glossary.find(tree, opts.path, opts.name)
+  elseif opts.word then
+    gi, ei = glossary.find_name(tree, opts.word)
   end
   if gi then
     mark = tree.groups[gi].entries[ei]
-    state, row = glossary.reveal(tree, state, opts.path, opts.name)
+    local e = tree.groups[gi].entries[ei]
+    state, row = glossary.reveal(tree, state, e.path, e.name)
   end
   last[slug], last_row[slug] = state, row
   local view = { slug = slug, path = "", mode = "index", index = state, entry = mark, line = row }

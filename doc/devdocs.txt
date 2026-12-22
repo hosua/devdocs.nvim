@@ -378,6 +378,7 @@ than the plugin knows are never overwritten.
   DevDocsProgress DiagnosticInfo   DevDocsKey @type.builtin
   DevDocsLink Underlined           DevDocsMark DiagnosticHint
   DevDocsCost DiagnosticError      DevDocsFreed DiagnosticOk
+  DevDocsCursor DiagnosticInfo     DevDocsCursorLine Visual
   DevDocsHelpHeader bold
   DevDocsNote NormalFloat          DevDocsNoteSubject Identifier
 
