@@ -1018,8 +1018,16 @@ describe("viewer index (glossary view)", function()
   local function press(keys)
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "mx", false)
   end
+  -- the index draws a two-cell selector gutter ("> " on the cursor row): the specs read the rows
   local function lines()
-    return vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    local out = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    local v = viewer.current_view()
+    if v and v.mode == "index" then
+      for i, line in ipairs(out) do
+        out[i] = line:sub(3)
+      end
+    end
+    return out
   end
   local function cur()
     return vim.api.nvim_win_get_cursor(0)[1]
@@ -1216,7 +1224,7 @@ describe("viewer index (glossary view)", function()
     open_section(slug, "assert()")
     press "I"
     eq("index", mode())
-    press "I"
+    press "p"
     eq("section", mode())
     eq("assert()", viewer.current_view().entry.name)
     press "I"
@@ -1227,11 +1235,47 @@ describe("viewer index (glossary view)", function()
     viewer.close()
   end)
 
+  it("moves a > selector and a preview of the hovered entry beside the index", function()
+    local slug = lua_doc()
+    viewer.open_index(slug)
+    press "zR"
+    ok(vim.api.nvim_get_current_line():sub(1, 1) == ">", vim.api.nvim_get_current_line())
+    at(row_with "error()")
+    -- headless Neovim does not fire CursorMoved for an API cursor move
+    vim.api.nvim_exec_autocmds("CursorMoved", { buffer = 0 })
+    ok(vim.api.nvim_get_current_line():sub(1, 1) == ">", "the selector did not follow the cursor")
+    vim.wait(300, function()
+      return false
+    end)
+    local list = vim.api.nvim_get_current_win()
+    local pv
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if w ~= list and vim.api.nvim_win_get_config(w).relative ~= "" then
+        local text = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false), "\n")
+        if text:find("Raises an error", 1, true) then
+          pv = w
+        end
+      end
+    end
+    ok(pv, "no preview window with the hovered entry's text")
+    viewer.close()
+    ok(not vim.api.nvim_win_is_valid(pv), "closing the index left its preview open")
+  end)
+
+  it("closes on <C-q> and Esc, not q; p goes back to the page", function()
+    local slug = lua_doc()
+    viewer.open_index(slug)
+    press "q"
+    eq("index", mode())
+    press "<C-q>"
+    eq(nil, viewer.current_view())
+  end)
+
   it("I in an index opened directly has no page to return to", function()
     local slug = lua_doc()
     viewer.open_index(slug)
     local msgs = capture(function()
-      press "I"
+      press "p"
     end)
     eq("index", mode())
     ok(msgs[1] and msgs[1]:find("no page to return to", 1, true), vim.inspect(msgs))
@@ -1337,7 +1381,7 @@ describe("viewer index (glossary view)", function()
       "}",
       "{",
       "/",
-      "I",
+      "p",
       "<BS>",
       "u",
       "s",
@@ -1345,15 +1389,15 @@ describe("viewer index (glossary view)", function()
       "o",
       "y",
       "?",
-      "q",
+      "<C-q>",
       "<Esc>",
     } do
       ok(mapped(k), "index: " .. k .. " not mapped")
     end
-    for _, k in ipairs { "e", "p", "n", "N", "c", "C", "G", "gg", "j", "k" } do
+    for _, k in ipairs { "e", "n", "N", "c", "C", "q", "I", "G", "gg", "j", "k" } do
       ok(not mapped(k), "index: " .. k .. " should be unmapped")
     end
-    press "I"
+    press "p"
     for _, k in ipairs { "e", "p", "n", "c", "I", "<Tab>", "<S-Tab>" } do
       ok(mapped(k), "back on the page: " .. k .. " not mapped")
     end

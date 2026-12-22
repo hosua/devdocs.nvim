@@ -355,6 +355,8 @@ types, with their entry counts, and the entries under each type.
 
 `I` in the viewer shows the doc's index, grouped by type (`API (2)`). The second entry is selected and previewed:
 
+In the plain-float index (no OpenTUI core) the list is on the left and a preview of the row under the cursor on the right, updated as you move. A `>` marks the row and it is highlighted; `/` unfolds every type with a match and highlights the match in the list and in the preview. `p` goes back to the page and `⌃q` (or `Esc`) closes. `:DevDocs open` (`<leader>do` in the author's config) opens the index on the entry named by the word under the cursor when there is one.
+
 ![The index of the doc alpha grouped by type, with the second entry selected and its page previewed, and the legend in the bottom border](docs/media/glossary.png)
 
 `/` filters the entries by name. Here `/pars` leaves one entry of two:
@@ -743,6 +745,8 @@ in `DevDocsHeader`.
 | `DevDocsLink` | `Underlined` |
 | `DevDocsHelpHeader` | bold (`{ bold = true }`, not a link) |
 | `DevDocsMark` | `DiagnosticHint` |
+| `DevDocsCursor` | `DiagnosticInfo` (the index's `>` selector) |
+| `DevDocsCursorLine` | `Visual` (the index row under the cursor) |
 | `DevDocsCost` | `DiagnosticError` |
 | `DevDocsFreed` | `DiagnosticOk` |
 | `DevDocsNote` | `NormalFloat` |

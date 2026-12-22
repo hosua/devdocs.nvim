@@ -8,14 +8,14 @@ local render = require "devdocs.ui.render"
 local M = {}
 
 M.FOOTER = {
-  { "⏎", "open" },
+  { "⏎", "open", keep = true },
   { "l/h", "expand/fold" },
   { "/", "filter" },
-  { "I", "page" },
+  { "p", "page" },
   { "⌫", "back", keep = true },
   { "s", "search" },
   { "?", "help", keep = true },
-  { "q", "close", keep = true },
+  { "⌃q", "close", keep = true },
   -- least used last: a narrow float drops trailing hints, and ? lists them
   { "d", "doc" },
   { "o", "browser" },
@@ -34,14 +34,14 @@ M.HELP = {
       { "zR / zM", "expand / collapse every type" },
       { "} / {", "next / previous type" },
       { "/", "filter entries by name (Esc clears, Enter keeps)" },
-      { "I", "back to the page you came from" },
+      { "p", "back to the page you came from" },
       { "⌫ Backspace, u", "back" },
       { "s", "search inside this doc" },
       { "d", "another installed doc's index" },
       { "o / y", "open on devdocs.io / yank its url" },
       { "j / k, gg / G", "move" },
       { "?", "this help" },
-      { "q, Esc", "close" },
+      { "Ctrl-q, Esc", "close" },
     },
   },
 }
@@ -96,9 +96,16 @@ end
 --- indent when it is `opts.current` and the filter hits highlighted.
 --- @param tree DevDocsGlossary
 --- @param rows DevDocsGlossaryRow[]
---- @param opts { width: integer, current?: DevDocsEntry|nil, filter?: string }
+--- With `opts.cursor` (a row index) every line gets a two-cell gutter and the cursor row a `>` in it,
+--- shaded DevDocsCursor (see M.gutter).
+--- @param opts { width: integer, current?: DevDocsEntry|nil, filter?: string, cursor?: integer }
 --- @return { lines: string[], spans: table[] }
 function M.render(tree, rows, opts)
+  if opts.cursor then
+    local inner = vim.tbl_extend("force", opts, { cursor = false, width = opts.width - M.GUTTER })
+    local drawn = M.render(tree, rows, inner)
+    return M.gutter(drawn, opts.cursor)
+  end
   local width = math.max(opts.width, 10)
   local needle = (opts.filter or ""):lower()
   local cur = opts.current
@@ -132,6 +139,27 @@ function M.render(tree, rows, opts)
         hits(name, needle, #name - (cut and #"…" or 0), #lead, i, spans)
       end
     end
+  end
+  return { lines = lines, spans = spans }
+end
+
+M.GUTTER = 2
+
+--- Put the selector gutter in front of every drawn line: `> ` on the cursor row, two spaces on the
+--- others. Spans move right by the gutter; the chevron is a DevDocsCursor span. Pure.
+--- @param drawn { lines: string[], spans: table[] }
+--- @param cursor integer row index
+--- @return { lines: string[], spans: table[] }
+function M.gutter(drawn, cursor)
+  local lines, spans = {}, {}
+  for i, line in ipairs(drawn.lines) do
+    lines[i] = (i == cursor and "> " or "  ") .. line
+  end
+  for i, s in ipairs(drawn.spans) do
+    spans[i] = vim.tbl_extend("force", s, { col_start = s.col_start + M.GUTTER, col_end = s.col_end + M.GUTTER })
+  end
+  if lines[cursor] then
+    spans[#spans + 1] = { row = cursor, col_start = 0, col_end = 1, hl = "DevDocsCursor" }
   end
   return { lines = lines, spans = spans }
 end

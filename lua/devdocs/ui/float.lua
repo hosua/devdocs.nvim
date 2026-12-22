@@ -47,6 +47,9 @@ M.HIGHLIGHTS = {
   -- column headers of the help tables: neovim has no Bold group
   DevDocsHelpHeader = { bold = true },
   DevDocsMark = "DiagnosticHint",
+  -- the index's selector chevron and its hovered row
+  DevDocsCursor = "DiagnosticInfo",
+  DevDocsCursorLine = "Visual",
   DevDocsCost = "DiagnosticError",
   DevDocsFreed = "DiagnosticOk",
   -- the small "nothing to document" popup at the cursor (M.note)
@@ -105,6 +108,8 @@ end
 --- @field width number|nil
 --- @field height number|nil
 --- @field mode "float"|"split"|"vsplit"|"tab"|nil
+--- @field enter boolean|nil focus the window (default true)
+--- @field pane "left"|"right"|nil half of the usual float (the index and its preview side by side)
 --- @field keys table<string, fun()>|nil buffer-local normal-mode keys
 --- @field on_close fun()|nil
 --- @field name string|nil buffer name, e.g. "devdocs://css/properties/grid"
@@ -125,11 +130,20 @@ function M.open(opts)
   M.apply_highlights()
   local cfg = config.get().view
   local mode = opts.mode or cfg.mode
-  local self = { title = opts.title, footer = opts.footer, mode = mode }
+  local self = { title = opts.title, footer = opts.footer, mode = mode, pane = opts.pane }
 
   --- Rectangle, title and footer for the float at the current editor size.
   local function frame()
     local rect = geometry.fractional(geometry.env(), opts.width or cfg.width, opts.height or cfg.height)
+    if self.pane then
+      -- two bordered windows side by side inside the one rectangle (each border costs 2 cells)
+      local lw = math.floor((rect.width - 2) / 2)
+      if self.pane == "left" then
+        rect = vim.tbl_extend("force", rect, { width = lw })
+      else
+        rect = vim.tbl_extend("force", rect, { col = rect.col + lw + 2, width = rect.width - lw - 2 })
+      end
+    end
     local title
     if self.title and self.title ~= "" then
       title = " " .. geometry.fit(self.title, rect.width - 4) .. " "
@@ -153,6 +167,7 @@ function M.open(opts)
       footer = footer,
       footer_pos = "center",
       border = M.border(),
+      enter = opts.enter,
       zindex = 50,
       winhl = WINHL,
       ns = M.NS,
@@ -214,6 +229,16 @@ function M.open(opts)
   local function reconfigure()
     local rect, title, footer = frame()
     popup_float.configure(pf, rect, title, footer, { footer_pos = "center" })
+  end
+
+  --- Show the float as a half ("left"/"right") or whole (nil), keeping its title and footer.
+  function self:set_pane(pane)
+    if self.pane ~= pane then
+      self.pane = pane
+      if self.mode == "float" and self:valid() then
+        reconfigure()
+      end
+    end
   end
 
   function self:set_title(title, footer)

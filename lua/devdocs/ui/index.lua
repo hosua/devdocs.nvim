@@ -21,8 +21,13 @@ function M.spec(slug, opts)
   opts = opts or {}
   local tree = glossary.build(slug, store.meta_full(slug), store.entries(slug))
   local where, start
-  if opts.path then
-    local gi, ei = glossary.find(tree, opts.path, opts.name)
+  if opts.path or opts.word then
+    local gi, ei
+    if opts.path then
+      gi, ei = glossary.find(tree, opts.path, opts.name)
+    else
+      gi, ei = glossary.find_name(tree, opts.word)
+    end
     if gi then
       where = { gi = gi, ei = ei }
       start = model.row_id(gi, ei)

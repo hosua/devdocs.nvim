@@ -219,6 +219,38 @@ function M.find(tree, path, name)
   return nil
 end
 
+--- The entry a word names: an exact name (case-insensitive), else the first name that ends in it
+--- (`opts` for `M.opts`), else the first that starts with it. Used to land the index on the
+--- keyword under the editor cursor.
+--- @param tree DevDocsGlossary
+--- @param word string
+--- @return integer|nil group, integer|nil entry
+function M.find_name(tree, word)
+  word = (word or ""):lower()
+  if word == "" then
+    return nil
+  end
+  local suffix, prefix
+  for gi, g in ipairs(tree.groups) do
+    for ei, name in ipairs(lowers(g)) do
+      if name == word then
+        return gi, ei
+      end
+      if not suffix and #name > #word and name:sub(-#word - 1) == "." .. word then
+        suffix = { gi, ei }
+      end
+      if not prefix and name:sub(1, #word) == word then
+        prefix = { gi, ei }
+      end
+    end
+  end
+  local hit = suffix or prefix
+  if hit then
+    return hit[1], hit[2]
+  end
+  return nil
+end
+
 --- The row index of an item in `rows`, falling back to its type, then the doc.
 local function locate(rows, kind, gi, ei)
   local fallback
