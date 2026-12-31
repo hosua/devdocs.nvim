@@ -1,0 +1,24 @@
+╭──────────────────────────────────────────────── Web › two ─────────────────────────────────────────────────╮
+│    one                       │ Two                                                                         │
+│    two                       │                                                                             │
+│                              │ The other page.                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                             │
+│                              │                                                                         All │
+╰─── ] next  [ prev  I index  x examples  y yank code  e buffer  o browser  / search  ^o back  q/Esc quit ───╯

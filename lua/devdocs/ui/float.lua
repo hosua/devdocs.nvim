@@ -134,7 +134,8 @@ function M.open(opts)
 
   --- Rectangle, title and footer for the float at the current editor size.
   local function frame()
-    local rect = geometry.fractional(geometry.env(), opts.width or cfg.width, opts.height or cfg.height)
+    local width, height = config.view_size()
+    local rect = geometry.fractional(geometry.env(), opts.width or width, opts.height or height)
     if self.pane then
       -- two bordered windows side by side inside the one rectangle (each border costs 2 cells)
       local lw = math.floor((rect.width - 2) / 2)

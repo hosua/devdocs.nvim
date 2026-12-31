@@ -108,7 +108,9 @@ require("devdocs").setup({opts})
   search.prioritize_buffer_docs true
                                                             *devdocs-view*
   view.mode           "float" | "split" | "vsplit" | "tab"
-  view.width, view.height   0.8 (fractions of the editor, or cells)
+  view.width, view.height   nil: the whole editor but one cell on every side.
+                      Else a fraction of the editor, or cells (one set: the
+                      other is 0.8)
   view.border         nil follows 'winborder'
   view.wrap, view.conceal   true
   view.max_page_kb    256: the OpenTUI viewer cuts a longer page at a line,
@@ -181,9 +183,10 @@ files' mtimes once per session). See :DevDocs detect and :DevDocs resync.
 4. VIEWER KEYS                                                 *devdocs-viewer*
 
 On the OpenTUI core, the viewer opened for a page is an app: the doc's index on
-the left, the page on the right. Its keys: j k gg G ^d ^u move, ⇥ ⇧⇥ ⏎ pick and
-follow a link, ] [ next and previous entry, I the index, y yank a code block,
-o the output (local docs) or devdocs.io, e a split buffer, ⌫ back, q Esc close.
+the left, the rendered page on the right. Its keys: Vim's motions move the
+cursor, / n N search, ⇥ ⇧⇥ ⏎ pick and follow a link, ] [ next and previous
+entry, I the index, x only the examples (and back), y yank a code block, o the
+output (local docs) or devdocs.io, e a split buffer, ⌫ back, q Esc close.
 Split and tab views and the original viewer keep the keys below.
 
   q Esc     close                o   open on devdocs.io
@@ -196,12 +199,13 @@ Split and tab views and the original viewer keep the keys below.
   n N         next / previous section
   c C         next / previous chapter
 
-  On opentui.nvim (a build with app_mdview) the float view of a page is an
+  On opentui.nvim (a build with app_mdreader) the float view of a page is an
   app: the doc's index on the left, the page on the right.
   j k gg G / n N  move, search      ⇥ ⏎  pick and follow a link
   ⌫ H L        back, forward     ] [         next, previous entry
   I (<C-w>)       index / page      o           browser (local page: output)
   y               yank a code block e           the page as a buffer in a split
+  x               examples / page
   Local docs (config `sources`, `detect_local_docs`) put an example and
   its output side by side when both fit, else `o` shows the output.
 

@@ -1,9 +1,10 @@
 --- The viewer on the OpenTUI core: a `ui.app` whose body is opentui/viewer.tsx (the doc's index as a
---- Tree on the left, the page as the core's MdView on the right). Lua owns the docs; the app asks
+--- Tree on the left, the page on the right: a DevDocs page in the core's MdReader, the reader
+--- markdown-tuiview.nvim uses, a local page in its MdView). Lua owns the docs; the app asks
 --- through the handlers below and keeps the history, the focus and the example/output layout.
 ---
---- Used for the float view of a page or a section. Split and tab views stay real buffers, and a
---- core without `app_mdview`, without its binary, or `ui.backend = "legacy"` keeps the original
+--- Used for the float view of a page, a section or its examples. Split and tab views stay real buffers, and a
+--- core without `app_mdreader`, without its binary, or `ui.backend = "legacy"` keeps the original
 --- viewer (ui/viewer.lua), which calls `M.open` first and falls back when it returns false.
 local config = require "devdocs.config"
 local core = require "devdocs.ui.core"
@@ -22,7 +23,7 @@ local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h:h
 M.ENTRY = root .. "/opentui/viewer.tsx"
 
 --- Core fields the app needs besides the ones every devdocs window needs (ui/core.lua).
-M.FEATURES = { "app", "app_mdview" }
+M.FEATURES = { "app", "app_full", "app_mdview", "app_mdreader" }
 
 --- The core's `ui` when the app can open now, else nil and why.
 --- @return table|nil ui, string|nil why
@@ -183,14 +184,52 @@ function M.page(slug, path)
   }
 end
 
+--- Only the code blocks of an entry, each under its caption; the whole page's when the entry has none.
+--- @param slug string
+--- @param path string page path, fragment allowed
+--- @return table|nil page, string|nil err
+function M.examples(slug, path)
+  local page, err = M.page(slug, path)
+  if not page then
+    return nil, err
+  end
+  local where = " › examples"
+  local blocks = M.code_blocks(vim.split(page.md, "\n", { plain = true }))
+  if #blocks == 0 then
+    blocks = M.code_blocks(index.page(slug, (paths.split_fragment(path))) or {})
+    where = " › examples (whole page)"
+  end
+  local lines = index.examples_markdown(blocks)
+  if #blocks == 0 then
+    lines, where = { ("No examples in %s."):format(page.name or path) }, " › examples"
+  end
+  local cut
+  lines, cut = M.limit(lines, config.get().view.max_page_kb * 1024)
+  return vim.tbl_extend("force", page, {
+    title = page.title .. where,
+    md = table.concat(lines, "\n"),
+    examples = true,
+    cut = cut or false,
+  })
+end
+
+--- What a view shows: the page, or only its examples.
+local function content(slug, path, examples)
+  if examples then
+    return M.examples(slug, path)
+  end
+  return M.page(slug, path)
+end
+
 --- The reply of the `page` and `link` handlers: the page, plus the doc's index when it is another
 --- doc's than the one the window shows. Also records the visit like the original viewer does.
 --- @param shown string slug of the doc the window's index shows
 --- @param slug string
 --- @param path string
+--- @param examples boolean|nil only the examples of the page
 --- @return table reply
-function M.reply(shown, slug, path)
-  local page, err = M.page(slug, path)
+function M.reply(shown, slug, path, examples)
+  local page, err = content(slug, path, examples)
   if not page then
     return { error = err }
   end
@@ -217,10 +256,10 @@ function M.core_flags(features)
 end
 
 --- What the window is given at mount.
---- @param view { slug: string, path: string }
+--- @param view { slug: string, path: string, mode: string|nil }
 --- @return table|nil args, string|nil err
 function M.args(view)
-  local page, err = M.page(view.slug, view.path)
+  local page, err = content(view.slug, view.path, view.mode == "examples")
   if not page then
     return nil, err
   end
@@ -259,17 +298,19 @@ end
 --- The fenced code blocks of a page, as the viewer shows it.
 --- @param slug string
 --- @param path string
+--- @param examples boolean|nil
 --- @return DevDocsCodeBlock[]
-local function blocks_of(slug, path)
-  local page = M.page(slug, path)
+local function blocks_of(slug, path, examples)
+  local page = content(slug, path, examples)
   return page and M.code_blocks(vim.split(page.md, "\n", { plain = true })) or {}
 end
 
 --- y: copy a code block of the page. One block is copied; several are asked for.
 --- @param slug string
 --- @param path string
-function M.yank(slug, path)
-  local blocks = blocks_of(slug, path)
+--- @param examples boolean|nil
+function M.yank(slug, path, examples)
+  local blocks = blocks_of(slug, path, examples)
   local function copy(b)
     local text = table.concat(b.lines, "\n")
     vim.fn.setreg("+", text)
@@ -322,7 +363,7 @@ function M.handlers(shown)
   local function remember(reply)
     if reply.page then
       shown.slug = reply.page.doc and reply.page.doc.slug or shown.slug
-      shown.page = { slug = reply.page.slug, path = reply.page.path }
+      shown.page = { slug = reply.page.slug, path = reply.page.path, examples = reply.page.examples }
     end
     return reply
   end
@@ -332,7 +373,7 @@ function M.handlers(shown)
       if not p then
         return { error = "page: needs { slug, path }" }
       end
-      return remember(M.reply(shown.slug, p.slug, p.path))
+      return remember(M.reply(shown.slug, p.slug, p.path, p.examples == true))
     end,
     link = function(p)
       p = at(p)
@@ -352,7 +393,7 @@ function M.handlers(shown)
       p = at(p)
       if p then
         vim.schedule(function()
-          M.yank(p.slug, p.path)
+          M.yank(p.slug, p.path, p.examples == true)
         end)
       end
       return { ok = true }
@@ -376,7 +417,7 @@ function M.handlers(shown)
           slug = p.slug,
           path = p.path,
           entry = index.entry_for_path(p.slug, p.path),
-          mode = store.is_local(p.slug) and "page" or "section",
+          mode = p.examples == true and "examples" or store.is_local(p.slug) and "page" or "section",
           view_mode = "split",
         }
       end)
@@ -385,14 +426,19 @@ function M.handlers(shown)
   }
 end
 
---- The window's inner size from `view.width` and `view.height` of the config.
---- @return integer width, integer height
-function M.size()
+--- Where the window goes: the whole editor but one cell on every side, like markdown-tuiview's preview,
+--- or a centred window when the config has a `view.width` or `view.height`.
+--- @return { position: string|nil, width: integer|nil, height: integer|nil }
+function M.placement()
   local v = config.get().view
+  if not v.width and not v.height then
+    return { position = "full" }
+  end
   local function cells(n, total)
     return n <= 1 and math.floor(total * n) or math.floor(n)
   end
-  return cells(v.width, vim.o.columns), cells(v.height, vim.o.lines)
+  local width, height = config.view_size()
+  return { width = cells(width, vim.o.columns), height = cells(height, vim.o.lines) }
 end
 
 --- Open the viewer as the app. Returns false (nothing opened) when the core cannot show it, so the
@@ -414,8 +460,8 @@ function M.open(view)
   if type(hook) == "function" then
     pcall(hook, view.slug, view.path)
   end
-  local width, height = M.size()
-  local shown = { slug = view.slug, page = { slug = view.slug, path = view.path } }
+  local place = M.placement()
+  local shown = { slug = view.slug, page = { slug = view.slug, path = view.path, examples = args.page.examples } }
   local handle
   handle = ui.app {
     id = "devdocs.viewer",
@@ -423,8 +469,9 @@ function M.open(view)
     entry = M.ENTRY,
     args = args,
     handlers = M.handlers(shown),
-    width = width,
-    height = height,
+    position = place.position,
+    width = place.width,
+    height = place.height,
     on_close = function()
       if current and current.handle == handle then
         current = nil
@@ -453,7 +500,7 @@ end
 function M.current_view()
   if current and current.handle:is_open() then
     local p = current.shown.page
-    return { slug = p.slug, path = p.path, mode = "section" }
+    return { slug = p.slug, path = p.path, mode = p.examples and "examples" or "section" }
   end
   current = nil
 end

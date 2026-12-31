@@ -21,4 +21,4 @@
 │                              │ - ui.confirm.yn and ui.confirm.ync take the level in opts.                  │
 │                              │                                                                             │
 │                              │ 0%                                                                          │
-╰──── j/k move  ⏎ open  / search  J/K top level  l/h open/close  ⇥/za fold  zR/zM all  gg/G ends  q page ────╯
+╰───────── j/k move  ⏎ open  / search  J/K top level  l/h open/close  ⇥/za fold  zR/zM all  q page ──────────╯

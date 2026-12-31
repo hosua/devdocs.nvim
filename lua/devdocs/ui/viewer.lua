@@ -723,11 +723,11 @@ function M.open(view)
     notify(("%s is not installed (:DevDocs install %s)"):format(view.slug, view.slug), vim.log.levels.WARN)
     return
   end
-  -- the float view of a page is the OpenTUI app when the core can show it; split and tab views,
-  -- the examples, and a viewer that is already open (it is reused) stay here
+  -- the float view of a page is the OpenTUI app when the core can show it; split and tab
+  -- views, and a viewer that is already open (it is reused) stay here
   if
     current == nil
-    and (view.mode == "section" or view.mode == "page")
+    and (view.mode == "section" or view.mode == "page" or view.mode == "examples")
     and (view.view_mode or config.get().view.mode) == "float"
     and require("devdocs.ui.app_viewer").open(view)
   then

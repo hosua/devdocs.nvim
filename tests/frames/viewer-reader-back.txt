@@ -1,0 +1,24 @@
+╭──────────────────────────────────────────────── Web › one ─────────────────────────────────────────────────╮
+│    one                       │ One                                                                         │
+│    two                       │                                                                             │
+│                              │ See the other page or bold and code.                                        │
+│                              │                                                                             │
+│                              │ ┌─────────────────────────────────────┬──────────────────────────────────┐  │
+│                              │ │a                                    │b                                 │  │
+│                              │ ├─────────────────────────────────────┼──────────────────────────────────┤  │
+│                              │ │cell                                 │x                                 │  │
+│                              │ └─────────────────────────────────────┴──────────────────────────────────┘  │
+│                              │                                                                             │
+│                              │ Line 1 of the text.                                                         │
+│                              │                                                                             │
+│                              │ Line 2 of the text.                                                         │
+│                              │                                                                             │
+│                              │ Line 3 of the text.                                                         │
+│                              │                                                                             │
+│                              │ Line 4 of the text.                                                         │
+│                              │                                                                             │
+│                              │ Line 5 of the text.                                                         │
+│                              │                                                                             │
+│                              │ Line 6 of the text.                                                         │
+│                              │ 1/2  → devdocs://web/two                                                 0% │
+╰── ] next  [ prev  I index  x examples  y yank code  o browser  / search  Tab/Shift+Tab link  q/Esc quit ───╯

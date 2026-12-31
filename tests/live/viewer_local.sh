@@ -11,8 +11,8 @@ if [ ! -x "$core/bin/opentui-nvim" ]; then
   echo "skipping: the opentui-nvim binary was not found (build opentui.nvim, or set OPENTUI_DIR)"
   exit 0
 fi
-if ! grep -q "app_mdview" "$core/lua/opentui/features.lua" 2>/dev/null; then
-  echo "skipping: this opentui.nvim has no app_mdview (the viewer app needs it)"
+if ! grep -q "app_mdreader" "$core/lua/opentui/features.lua" 2>/dev/null; then
+  echo "skipping: this opentui.nvim has no app_mdreader (the viewer app needs it)"
   exit 0
 fi
 # shellcheck disable=SC2034

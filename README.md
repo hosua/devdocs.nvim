@@ -17,7 +17,7 @@ mirror built by `:DevDocs mirror`.
 | Dependency | | Without it |
 |---|---|---|
 | Neovim 0.11+ | required | - |
-| [opentui.nvim](https://github.com/hosua/opentui.nvim) | optional | the search, manager, index and viewer windows use its OpenTUI core (with `app_mdview` and its binary for the viewer app). Without it, the original windows answer |
+| [opentui.nvim](https://github.com/hosua/opentui.nvim) | optional | the search, manager, index and viewer windows use its OpenTUI core (with `app_mdreader` and its binary for the viewer app). Without it, the original windows answer |
 | [popup.nvim](https://github.com/hosua/popup.nvim) | required without opentui.nvim | the original viewer, manager, help screens and confirm menus do not open (floats, key hints and the yes/no menu come from it) |
 | [plenary.nvim](https://github.com/nvim-lua/plenary.nvim) | required | directories for downloads and installs are not created |
 | `curl`, `tar` | required | docs can't be downloaded or extracted |
@@ -369,16 +369,18 @@ The index flow: open, `I`, `j`, `/` filter, `⏎`, close.
 
 ### The viewer on opentui.nvim
 
-With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_mdview`, and its binary) the float view of a page is an app: the doc's index as a tree on the left, the page on the right. Split and tab views, the examples (`:DevDocs example`) and every setup without the core keep the viewer above. `ui.backend = "legacy"` turns it off.
+With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_mdreader`, and its binary) the float view of a page or of its examples (`:DevDocs example`) is an app: the doc's index as a tree on the left, the rendered page on the right. The page is in the same reader [markdown-tuiview.nvim](https://github.com/hosua/markdown-tuiview.nvim) uses: a cursor with Vim's motions, its own search, and links shown as their text. The window covers the editor except one cell on every side; set `view.width` or `view.height` for a centred one. Split and tab views and every setup without the core keep the viewer above. `ui.backend = "legacy"` turns it off.
 
 | key | |
 |---|---|
-| `j` `k` `gg` `G` `^d` `^u` `/` `n` `N` | move and search in the page |
+| `h` `j` `k` `l` `w` `b` `gg` `G` `^d` `^u` … | move the cursor |
+| `/`, `n` / `N` | search in the page, next / previous match (`Esc` ends the search) |
 | `⇥` `⇧⇥`, `⏎` | pick a link, follow it (links between docs stay in the window) |
-| `⌫`, `H` / `L` | back / forward, to where the page was scrolled |
+| `⌫`, `H`, `^o` / `L` | back / forward, to where the page was left (`^o` first undoes jumps on the page) |
 | `]` / `[` | next / previous entry of the doc |
 | `I` (or `^w` inside the index) | give the keyboard to the index tree and back: `⏎` opens an entry, `/` searches, `q` returns to the page |
 | `o` | open the page on devdocs.io. On a local page it is the output toggle below |
+| `x` | only the examples of the page, and back |
 | `y` | yank a code block (you are asked when the page has several) |
 | `e` | open the page as a buffer in a split |
 | `q`, `Esc` | close |
@@ -386,6 +388,8 @@ With [opentui.nvim](https://github.com/hosua/opentui.nvim) (a build with `app_md
 `:DevDocs open alpha` opens the viewer app: the entry list on the left, the page on the right, and the legend with `e` examples, `s` search doc and `o` browser:
 
 ![The viewer app for the doc alpha: the entry list on the left, the page on the right, legend e examples, s search doc, o browser](docs/media/viewer.png)
+
+A page of a local doc keeps the simpler markdown view (it scrolls, without a cursor): its examples and their output sit side by side, which the reader cannot draw.
 
 A window narrower than 80 columns shows one pane at a time; `I` swaps them.
 
@@ -554,8 +558,10 @@ hover. A visual selection or an explicit
   view = {
     -- "float" | "split" | "vsplit" | "tab"
     mode = "float",
-    width = 0.8,
-    height = 0.8,
+    -- Size of the float: a fraction of the editor, or cells. nil for both: the whole editor but one
+    -- cell on every side, like markdown-tuiview's preview. With only one set the other is 0.8.
+    width = nil,
+    height = nil,
     -- nil follows 'winborder'; otherwise any nvim_open_win border value.
     border = nil,
     wrap = true,

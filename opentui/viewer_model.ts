@@ -2,6 +2,7 @@
 // the window is split between the index and the page, and which keys the page must ignore while
 // the index has the keyboard. No React, no I/O; viewer.tsx wires it up. bun test opentui/
 
+import type { ReaderPlace } from "opentui-nvim/mdreader";
 import type { DocWire, EntryList } from "./doc_index.ts";
 
 /** One page as Lua (the `page` handler) or the fixture args hand it over. */
@@ -12,7 +13,9 @@ export interface Page {
   title: string;
   /** The markdown, before the example/output layout. */
   md: string;
-  /** A page of devdocs.io: `o` opens it in the browser. A local page has its own `o` (output). */
+  /** Only the examples of the page: `x` swaps the two. */
+  examples?: boolean;
+  /** A page of devdocs.io: MdReader shows it, and `o` opens it in the browser. A local page has its own `o` (output). */
   web?: boolean;
   /** Set when `slug` is another doc than the one the index shows: the index follows (what to read, not the index). */
   doc?: DocWire;
@@ -22,9 +25,16 @@ export interface Page {
 
 export interface Loc {
   page: Page;
-  /** The first visible line when the user left the page. */
-  scroll: number;
+  /** Where the user left the page. */
+  scroll: At;
 }
+
+/** A place on a page: the reader's own, or the first visible line of an MdView. */
+export type At = number | ReaderPlace;
+
+/** What tells two pages of the history apart: a page and its examples share a path. */
+export const pageKey = (p: { slug: string; path: string; examples?: boolean }): string =>
+  `${p.slug}/${p.path}${p.examples ? "?examples" : ""}`;
 
 /** Back and forward over whole pages: documents are kept, so going back costs no request. */
 export interface Trail {
@@ -40,7 +50,7 @@ export const HISTORY_CHARS = 4 * 1024 * 1024;
 export const start = (page: Page): Trail => ({ past: [], present: { page, scroll: 0 }, future: [] });
 
 /** Go to `page`; `scroll` is where the page being left was scrolled to. */
-export function visit(t: Trail, page: Page, scroll: number): Trail {
+export function visit(t: Trail, page: Page, scroll: At): Trail {
   const left = { ...t.present, scroll };
   return { past: within([...t.past, left].slice(-LIMIT), page), present: { page, scroll: 0 }, future: [] };
 }
@@ -61,13 +71,13 @@ function within(past: Loc[], now: Page): Loc[] {
 export const canBack = (t: Trail) => t.past.length > 0;
 export const canForward = (t: Trail) => t.future.length > 0;
 
-export function back(t: Trail, scroll: number): Trail {
+export function back(t: Trail, scroll: At): Trail {
   const prev = t.past[t.past.length - 1];
   if (!prev) return t;
   return { past: t.past.slice(0, -1), present: prev, future: [{ ...t.present, scroll }, ...t.future] };
 }
 
-export function forward(t: Trail, scroll: number): Trail {
+export function forward(t: Trail, scroll: At): Trail {
   const next = t.future[0];
   if (!next) return t;
   return { past: [...t.past, { ...t.present, scroll }], present: next, future: t.future.slice(1) };

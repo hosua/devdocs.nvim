@@ -97,7 +97,7 @@ local function refresh_data()
 end
 
 local function visible_rows()
-  local l = geometry.fractional(geometry.env(), config.get().view.width, config.get().view.height)
+  local l = geometry.fractional(geometry.env(), config.view_size())
   return math.max(3, l.height - render.HEADER_LINES), l.width
 end
 
