@@ -209,4 +209,65 @@ describe("viewer frames", function()
       { frame = "viewer-index-silent" },
     }, "110x24", {})
   end)
+
+  it(
+    "a DevDocs page is in the reader: a cursor, links as their text, search, x examples, back to the same place",
+    function()
+      local text = {}
+      for i = 1, 30 do
+        text[i] = ("Line %d of the text."):format(i)
+      end
+      local function page(path, md, extra)
+        return vim.tbl_extend(
+          "force",
+          { slug = "web", path = path, title = "Web › " .. path, web = true, md = md },
+          extra or {}
+        )
+      end
+      local first = page(
+        "one",
+        "# One\n\nSee [the other page](devdocs://web/two) or **bold** and `code`.\n\n| a | b |\n|---|---|\n| [cell](devdocs://web/two) | x |\n\n"
+          .. table.concat(text, "\n\n")
+      )
+      local a = {
+        doc = {
+          slug = "web",
+          name = "Web",
+          source = { tsv = "one\tone\tPages\ntwo\ttwo\tPages", types = { "Pages" }, open = "one" },
+        },
+        page = first,
+        pages = {
+          one = first,
+          two = page("two", "# Two\n\nThe other page."),
+          ["devdocs://web/two"] = page("two", "# Two\n\nThe other page."),
+        },
+        core = { active = true, render_block = true },
+      }
+      frames.check_app(viewer.ENTRY, a, {
+        { wait = "idle" },
+        { key = "tab" },
+        { frame = "viewer-reader" },
+        { key = "return" },
+        { wait = "idle" },
+        { frame = "viewer-reader-followed" },
+        { key = "H" },
+        { wait = "idle" },
+        { frame = "viewer-reader-back" },
+        { key = "/" },
+        { key = "3" },
+        { key = "0" },
+        { wait = "idle" },
+        { frame = "viewer-reader-search" },
+      }, "110x24")
+      local function golden(name)
+        return table.concat(vim.fn.readfile(frames.golden .. "/" .. name .. ".txt"), "\n")
+      end
+      local shown = golden "viewer-reader"
+      ok(shown:find("See the other page or bold and code.", 1, true), shown)
+      ok(shown:find("→ devdocs://web/two", 1, true), "the status row says where the link goes")
+      ok(golden("viewer-reader-followed"):find("The other page.", 1, true))
+      ok(golden("viewer-reader-back"):find("→ devdocs://web/two", 1, true), "back on the link it left from")
+      ok(golden("viewer-reader-search"):find("Line 30 of", 1, true))
+    end
+  )
 end)

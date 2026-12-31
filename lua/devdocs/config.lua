@@ -65,8 +65,10 @@ M.defaults = {
   view = {
     -- "float" | "split" | "vsplit" | "tab"
     mode = "float",
-    width = 0.8,
-    height = 0.8,
+    -- Size of the float: a fraction of the editor, or cells. nil for both: the whole editor but one
+    -- cell on every side, like markdown-tuiview's preview. With only one set the other is 0.8.
+    width = nil,
+    height = nil,
     -- nil follows 'winborder'; otherwise any nvim_open_win border value.
     border = nil,
     wrap = true,
@@ -144,7 +146,7 @@ local resolved
 --- whose default is a list or a free-form map are not descended into.
 local FREE_FORM = { extra_filetypes = true, extra_mason = true, hooks = true }
 -- Keys whose default is nil (so they cannot be discovered from `defaults`).
-local NIL_DEFAULTS = { ["view.border"] = true, ["mirror.dir"] = true }
+local NIL_DEFAULTS = { ["view.border"] = true, ["view.width"] = true, ["view.height"] = true, ["mirror.dir"] = true }
 
 local function unknown_keys(user, defaults, prefix, out)
   for k, v in pairs(user) do
@@ -170,6 +172,11 @@ local function validate(cfg)
   end, "'tarball' or 'json'")
   vim.validate("search.max_results", cfg.search.max_results, "number")
   vim.validate("view.max_page_kb", cfg.view.max_page_kb, "number")
+  for _, key in ipairs { "width", "height" } do
+    vim.validate("view." .. key, cfg.view[key], function(v)
+      return v == nil or (type(v) == "number" and v > 0)
+    end, "a number above 0")
+  end
   vim.validate("view.mode", cfg.view.mode, function(v)
     return v == "float" or v == "split" or v == "vsplit" or v == "tab"
   end, "'float', 'split', 'vsplit' or 'tab'")
@@ -213,6 +220,17 @@ end
 --- @return DevDocsConfig
 function M.get()
   return resolved or M.resolve()
+end
+
+--- The inner size of a float: `view.width` and `view.height`, or what leaves one cell around the
+--- bordered window when neither is set.
+--- @return number width, number height fractions (1 or less) or cells
+function M.view_size()
+  local v = M.get().view
+  if not v.width and not v.height then
+    return math.max(20, vim.o.columns - 4), math.max(5, vim.o.lines - vim.o.cmdheight - 5)
+  end
+  return v.width or 0.8, v.height or 0.8
 end
 
 return M

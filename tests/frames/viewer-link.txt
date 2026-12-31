@@ -21,4 +21,4 @@
 │                              │ local h = require("opentui.ui").notice({ "Saved 3 files.", "Nothing to      │
 │                              │ commit." }, { level = "info", title = "Done" })                             │
 │                              │ 1/1  levels  →  levels.md                                                   │
-╰────── j k move  gg G first, last  ⇥/⇧⇥ link  ⏎ follow  ] next  [ prev  I index  o output  q/Esc quit ──────╯
+╰─ j k move  gg G Home End first, last  ⇥/⇧⇥ link  ⏎ follow  ] next  [ prev  I index  o output  q/Esc quit ──╯

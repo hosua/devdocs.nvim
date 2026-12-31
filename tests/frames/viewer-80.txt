@@ -17,4 +17,4 @@
 │     .." }.                                                                   │
 │   - poll_ms (default 200, at least 20) sets how often a function is polled.  │
 │ 0%                                                                           │
-╰──── j k move  gg G first, last  ⇥/⇧⇥ link  I index  o output  q/Esc quit ────╯
+╰───────────── j k move  ⇥/⇧⇥ link  I index  o output  q/Esc quit ─────────────╯

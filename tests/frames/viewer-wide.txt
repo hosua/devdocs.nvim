@@ -23,4 +23,4 @@
 │                                  │                                                                                        █│
 │                                  │ - ui.features.levels                                                                   █│
 │                                  │ 100%                                                                                    │
-╰──── j k move  gg G first, last  ^d ^u half page  ⇥/⇧⇥ link  ] next  [ prev  I index  y yank code  o output  q/Esc quit ────╯
+╰─ j k move  gg G Home End first, last  ^d ^u PgUp PgDn half page  ⇥/⇧⇥ link  ] next  [ prev  I index  o output  q/Esc quit ─╯

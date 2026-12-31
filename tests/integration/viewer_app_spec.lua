@@ -189,15 +189,12 @@ describe("viewer app (core, fake host)", function()
     end)
   end)
 
-  it("split and tab views, the examples and a missing core use the original viewer", function()
+  it("split and tab views and a missing core use the original viewer", function()
     resolve()
     with_rig(function(rec)
       viewer.open { slug = SLUG, path = "levels", mode = "page", view_mode = "vsplit" }
       eq(0, rec.launched)
       eq("levels", viewer.current_view().path)
-      viewer.close()
-      viewer.open { slug = SLUG, path = "levels", mode = "examples" }
-      eq(0, rec.launched)
       viewer.close()
       config.resolve { data_dir = tmpdir(), notify = false, ui = { backend = "legacy" }, sources = config.get().sources }
       store.invalidate()
@@ -207,16 +204,55 @@ describe("viewer app (core, fake host)", function()
     end)
   end)
 
-  it("without the binary or app_mdview there is no app: says why", function()
+  it("the examples of an entry open in the app, and x asks for the page and back", function()
+    support.install_fixtures()
+    core.set(nil)
+    with_rig(function(rec)
+      viewer.open { slug = "alpha", path = "index#greet", mode = "examples" }
+      eq(1, rec.launched)
+      local id = support.ready(rec)
+      local page = mounted(rec).spec.args.page
+      eq(true, page.examples)
+      eq(true, page.web)
+      ok(page.title:find("› examples", 1, true), page.title)
+      ok(page.md:find('print(greet("ann"))', 1, true), page.md)
+      ok(not page.md:find("greet(name)", 1, true), "the text around the code is not an example")
+      eq("examples", viewer.current_view().mode)
+
+      local r = rec.peer(id, "call", { handler = "page", payload = { slug = "alpha", path = "index#greet" } })
+      eq(nil, r.result.page.examples)
+      ok(r.result.page.md:find("Returns a greeting", 1, true), r.result.page.md)
+      eq("section", viewer.current_view().mode)
+      r = rec.peer(
+        id,
+        "call",
+        { handler = "page", payload = { slug = "alpha", path = "lib/text#parse", examples = true } }
+      )
+      eq("No examples in parse(s).", r.result.page.md)
+    end)
+  end)
+
+  it("covers the editor, or is as large as view.width and view.height say", function()
+    resolve()
+    eq({ position = "full" }, app_viewer.placement())
+    resolve { view = { width = 0.5 } }
+    eq({ width = math.floor(vim.o.columns * 0.5), height = math.floor(vim.o.lines * 0.8) }, app_viewer.placement())
+    resolve { view = { width = 60, height = 20 } }
+    eq({ width = 60, height = 20 }, app_viewer.placement())
+  end)
+
+  it("a core without app_mdreader opens no app: says why", function()
     resolve()
     local features = {}
     for _, name in ipairs(core.REQUIRED) do
       features[name] = true
     end
-    features.app = true
+    for _, name in ipairs { "app", "app_full", "app_mdview" } do
+      features[name] = true
+    end
     core.set { features = features }
     local app, reason = app_viewer.available()
     eq(nil, app)
-    ok(reason:find("app_mdview", 1, true), tostring(reason))
+    ok(reason:find("app_mdreader", 1, true), tostring(reason))
   end)
 end)

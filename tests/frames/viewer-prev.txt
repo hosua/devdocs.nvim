@@ -21,4 +21,4 @@
 │                              │ - initialScroll, onLegend(items).                                           │
 │                              │ - view has scrollTop(), scrollTo(n), links, link() and quit().              │
 │                              │ 0%                                                                          │
-╰──── j k move  gg G first, last  ^d ^u half page  H back  ] next  [ prev  I index  o output  q/Esc quit ────╯
+╰──────── j k move  gg G Home End first, last  H back  ] next  [ prev  I index  o output  q/Esc quit ────────╯

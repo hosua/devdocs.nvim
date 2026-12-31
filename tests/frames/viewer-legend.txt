@@ -17,4 +17,4 @@
 │                                  │                                                                                                                                                                        │
 │                                  │ -- closes on its event, with reason "event"                                  │ {                                                                                       │
 │                                  │ 1/1  levels  →  levels.md                                                                                                                                              │
-╰─────────────── j k move  gg G first, last  ^d ^u half page  ^f ^b page  1-9 count  / n N search  ⇥/⇧⇥ link  ⏎ follow  ] next  [ prev  I index  y yank code  e buffer  o output  q/Esc quit ───────────────╯
+╰───── j k move  gg G Home End first, last  ^d ^u PgUp PgDn half page  ^f ^b page  1-9 count  / n N search  ⇥/⇧⇥ link  ⏎ follow  ] next  [ prev  I index  y yank code  e buffer  o output  q/Esc quit ──────╯

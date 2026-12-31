@@ -21,4 +21,4 @@
 │                              │   reason).                                                                  │
 │                              │ - Returns a handle with win, close(reason) and is_open().                   │
 │                              │ 0%                                                                          │
-╰── j k move  gg G first, last  ^d ^u half page  ⇥/⇧⇥ link  ] next  [ prev  I index  o output  q/Esc quit ───╯
+╰────── j k move  gg G Home End first, last  ⇥/⇧⇥ link  ] next  [ prev  I index  o output  q/Esc quit ───────╯

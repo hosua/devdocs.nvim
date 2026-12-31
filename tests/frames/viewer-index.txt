@@ -21,4 +21,4 @@
 │                              │   a plain key is text.                                                      │
 │                              │ - A confirm's choice keys and the window's own keys are refused with the    │
 │                              │ 0%                                                                          │
-╰──── j/k move  ⏎ open  / search  J/K top level  l/h open/close  ⇥/za fold  zR/zM all  gg/G ends  q page ────╯
+╰───────── j/k move  ⏎ open  / search  J/K top level  l/h open/close  ⇥/za fold  zR/zM all  q page ──────────╯

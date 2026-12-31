@@ -21,4 +21,4 @@
 │                              │   choices = { { key = "y", label = "overwrite" }, { key = "n", label =      │
 │                              │ "keep", default = true } },                                                 │
 │                              │ 1/1  colours and contrast  →  colours-and-contrast.md                       │
-╰────── j k move  gg G first, last  ⇥/⇧⇥ link  ⏎ follow  ] next  [ prev  I index  o output  q/Esc quit ──────╯
+╰─ j k move  gg G Home End first, last  ⇥/⇧⇥ link  ⏎ follow  ] next  [ prev  I index  o output  q/Esc quit ──╯
